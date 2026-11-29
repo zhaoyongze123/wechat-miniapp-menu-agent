@@ -170,16 +170,19 @@ def test_batch_frame_resizes_wechat_and_rejects_wrong_size(tmp_path: Path, monke
     monkeypatch.setattr(runner, "_send", send)
     profile = {"wechat_selector": "<wnd app='Weixin.exe' title='微信' />"}
     runner._prepare_batch_wechat_frame(profile)
-    assert sent == [{"action": "resize", "selector": profile["wechat_selector"],
-                     "width": 999, "height": 749}]
+    assert sent == [
+        {"action": "discover"},
+        {"action": "resize", "selector": profile["wechat_selector"], "width": 999, "height": 749},
+    ]
 
+    monkeypatch.setattr(uipath_runner_module.time, "sleep", lambda _seconds: None)
     monkeypatch.setattr(runner, "_send",
-                        lambda command: {"ok": True, "window_width": 659, "window_height": 749})
+                        lambda command: {"ok": True, "window_width": 296, "window_height": 388})
     with pytest.raises(NeedsReview) as raised:
         runner._prepare_batch_wechat_frame(profile)
     assert raised.value.code == "batch_window_frame"
     assert "999×749" in str(raised.value)
-    assert "659×749" in str(raised.value)
+    assert "296×388" in str(raised.value)
 
 
 class FakeActor:
@@ -322,79 +325,17 @@ def _configure_cli_launch(runner, profile_path: Path, project_dir: Path, monkeyp
     runner.project_dir = project_dir
     monkeypatch.setattr("menu_capture.capture.uipath_runner.shutil.which", lambda name, path=None: "/test/bin/uip" if name == "uip" else None)
 
-def test_cli_launch_passes_private_run_directory_and_reaps_own_process(tmp_path: Path, monkeypatch):
-    runner, store, selected, _, profile_path, _ = _setup(tmp_path)
-    project_dir = tmp_path / "project"
-    _configure_cli_launch(runner, profile_path, project_dir, monkeypatch)
-    process = FakeCliProcess()
-    captured = {}
-
-    def process_factory(command, **kwargs):
-        captured.update(command=command, kwargs=kwargs)
-        return process
-
-    runner.process_factory = process_factory
-    monkeypatch.setattr(uipath_runner_module, "run_navigation", _agent_menu_success)
-    started = runner.start()
-    runner.thread.join(timeout=5)
-    assert not runner.thread.is_alive()
-    assert started["launch_mode"] == "cli"
-    assert started["cli_pid"] == process.pid
-    assert store.get(selected["id"])["status"] == "captured"
-    command = captured["command"]
-    args_path = runner.run_directory / "args.json"
-    assert command == [
-        "/test/bin/uip", "rpa", "run",
-        "--project-dir", str(project_dir),
-        "--file-path", "Main.xaml",
-        "--input-arguments-file", str(args_path),
-        "--timeout", "1260",
-        "--output", "json",
-    ]
-    assert json.loads(args_path.read_text(encoding="utf-8")) == {"in_RunDirectory": str(runner.run_directory)}
-    if sys.platform != "win32":
-        # Windows 没有 POSIX 权限位，0600 只在 POSIX 平台成立。
-        assert args_path.stat().st_mode & 0o777 == 0o600
-    assert captured["kwargs"]["shell"] is False
-    assert captured["kwargs"]["cwd"] == str(project_dir)
-    assert captured["kwargs"]["env"]["UIPATH_CLI_DISABLE_VERSION_SYNC"] == "true"
-    if sys.platform != "win32":
-        assert Path(runner._cli_log_path).stat().st_mode & 0o777 == 0o600
-    metadata = json.loads(runner._cli_metadata_path.read_text(encoding="utf-8"))
-    assert metadata["pid"] == process.pid and metadata["exit_code"] == 0
-    assert process.wait_calls
-
-def test_cli_readiness_and_startup_failure_are_fast_and_safe(tmp_path: Path, monkeypatch):
-    runner, store, selected, _, profile_path, _ = _setup(tmp_path)
-    _configure_cli_launch(runner, profile_path, tmp_path / "missing-project", monkeypatch)
-    (runner.project_dir / "Main.xaml").unlink()
-    assert any("缺少 Main.xaml" in issue for issue in runner.readiness()["issues"])
-    with pytest.raises(ValueError, match="尚未就绪"):
-        runner.start()
-
-    (runner.project_dir / "Main.xaml").write_text("<Activity />", encoding="utf-8")
-    runner.process_factory = lambda *args, **kwargs: (_ for _ in ()).throw(OSError("sensitive cli detail"))
-    with pytest.raises(ValueError, match="UiPath CLI 启动失败") as exc:
-        runner.start()
-    assert "sensitive cli detail" not in str(exc.value)
-    assert runner.thread is None
-    assert store.get(selected["id"])["status"] == "pending"
-
-def test_cli_exit_before_handshake_marks_task_without_waiting_startup_timeout(tmp_path: Path, monkeypatch):
+def test_cli_launch_mode_is_retired_and_rejected(tmp_path: Path, monkeypatch):
+    """UiPath CLI 启动方式已于 #151 正式退役；任何 cli 配置均应在就绪检查与启动时显式拒绝。"""
     runner, store, selected, _, profile_path, _ = _setup(tmp_path)
     _configure_cli_launch(runner, profile_path, tmp_path / "project", monkeypatch)
-    process = FakeCliProcess(exit_code=37)
-    runner.process_factory = lambda *args, **kwargs: process
-    started_at = time.monotonic()
-    runner.start()
-    runner.thread.join(timeout=2)
-    assert not runner.thread.is_alive()
-    assert time.monotonic() - started_at < 2
-    assert store.get(selected["id"])["status"] == "needs_review"
-    assert "exit code 37" in store.get(selected["id"])["message"]
-    metadata = json.loads(runner._cli_metadata_path.read_text(encoding="utf-8"))
-    assert metadata["exit_code"] == 37
-    assert process.wait_calls
+    readiness = runner.readiness()
+    assert readiness["ready"] is False
+    assert any("UiPath CLI 启动方式已退役" in issue for issue in readiness["issues"])
+    with pytest.raises(ValueError, match="UiPath CLI 启动方式已退役"):
+        runner.start()
+    assert runner.thread is None
+    assert store.get(selected["id"])["status"] == "pending"
 
 def test_cli_handshake_keeps_one_command_id_when_actor_reply_is_delayed(tmp_path: Path):
     runner, _, _, _, _, _ = _setup(tmp_path)
@@ -419,26 +360,6 @@ def test_cli_handshake_keeps_one_command_id_when_actor_reply_is_delayed(tmp_path
     assert not actor.is_alive()
     assert json.loads((ipc / "command.json").read_text())["id"] == seen[0]
     assert len(list((ipc / "commands").glob("*.json"))) == 1
-
-def test_cli_pause_waits_for_store_boundary_and_reaps_only_its_process(tmp_path: Path, monkeypatch):
-    runner, store, selected, _, profile_path, _ = _setup(tmp_path)
-    _configure_cli_launch(runner, profile_path, tmp_path / "project", monkeypatch)
-    process = FakeCliProcess()
-    runner.process_factory = lambda *args, **kwargs: process
-
-    def pause_after_observe(*args, **kwargs):
-        runner.pause()
-        return _agent_menu_success(*args, **kwargs)
-
-    monkeypatch.setattr(uipath_runner_module, "run_navigation", pause_after_observe)
-    runner.start()
-    runner.thread.join(timeout=5)
-    assert not runner.thread.is_alive()
-    assert runner.transport.stop_requested is True
-    assert process.wait_calls
-    assert store.get(selected["id"])["status"] == "captured"
-    assert any(command.get("action") == "scroll_capture" for command in runner.transport.commands)
-    assert store.latest_run()["status"] == "completed"
 
 def test_attached_mode_no_longer_requires_recorded_window_selector(tmp_path: Path) -> None:
     runner, _, _, _, profile_path, _ = _setup(tmp_path)
@@ -1320,7 +1241,7 @@ def test_image_attach_retry_clicks_input_before_repasting(tmp_path, monkeypatch)
 
     monkeypatch.setattr(runner, "_send", lambda command: sent.append(command) or {"ok": True})
     monkeypatch.setattr(runner, "_screenshot", lambda out, sel, name: frame)
-    monkeypatch.setattr(runner, "_send_button_active", lambda path: False)
+    monkeypatch.setattr(runner, "_send_button_active", lambda path, **_kw: False)
     monkeypatch.setattr(runner, "_image_pixels", lambda path: (0, 0))
     monkeypatch.setattr(runner, "_click_wechat_input", lambda prof, fr: clicks.append(dict(fr)))
     monkeypatch.setattr(runner, "_guard", lambda: None)

@@ -33,6 +33,7 @@ describe('API 会话与令牌', () => {
     const writeCall = fetchMock.mock.calls.find((call) => call[0] === '/api/tasks/history/capture/abc')
     const init = writeCall?.[1] as RequestInit | undefined
     expect((init?.headers as Record<string, string>)['X-Capture-Token']).toBe('local-token')
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json')
     expect(init?.body).toBe(JSON.stringify({ name: '新名字' }))
   })
 
