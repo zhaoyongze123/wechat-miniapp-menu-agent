@@ -859,28 +859,32 @@ class MaterialService:
             return
         batch_id = job["batch_id"]
         counts = job.get("counts") or self.jobs.counts(job["id"])
-        with self.task_store.connect() as db:
-            if job["status"] == "completed":
+        if job["status"] == "completed":
+            with self.task_store.connect() as db:
                 self._refresh_batch_summary(db, batch_id, extra={"detector_capability": self._capability_snapshot()})
-                error = (f"部分门店未能分析（{counts['failed']} 家），可在任务详情重试"
-                         if counts["failed"] else "")
+            # 先原子落盘 analysis/manifest.json 等产物，再将批次状态翻转为 completed，
+            # 避免外部轮询看到 completed 后读取 manifest.json 时撞上写盘竞态。
+            if context:
+                self._write_analysis_artifacts(batch_id, context)
+            error = (f"部分门店未能分析（{counts['failed']} 家），可在任务详情重试"
+                     if counts["failed"] else "")
+            with self.task_store.connect() as db:
                 db.execute(
                     "UPDATE material_batches SET status='completed',error=?,progress_done=?,progress_total=?,updated_at=? WHERE id=?",
                     (error, counts["total"], counts["total"], _now(), batch_id),
                 )
-            else:
-                # 暂停/中断/取消不改变批次可用性，只镜像进度；已完成的门店决策照常保留。
-                message = job.get("message") or job.get("error") or ""
-                capability = self._capability_snapshot()
-                if job["status"] == "failed" and not capability.get("available"):
-                    # 系统性失败必须带明确原因，不能只留“所有门店处理失败”。
-                    message = f"{message}；检测器不可用：{capability.get('detail', '')}"
-                db.execute(
-                    "UPDATE material_batches SET progress_done=?,progress_total=?,error=?,updated_at=? WHERE id=?",
-                    (counts["done"] + counts["failed"], counts["total"], message, _now(), batch_id),
-                )
-        if job["status"] == "completed" and context:
-            self._write_analysis_artifacts(batch_id, context)
+            return
+        with self.task_store.connect() as db:
+            # 暂停/中断/取消不改变批次可用性，只镜像进度；已完成的门店决策照常保留。
+            message = job.get("message") or job.get("error") or ""
+            capability = self._capability_snapshot()
+            if job["status"] == "failed" and not capability.get("available"):
+                # 系统性失败必须带明确原因，不能只留“所有门店处理失败”。
+                message = f"{message}；检测器不可用：{capability.get('detail', '')}"
+            db.execute(
+                "UPDATE material_batches SET progress_done=?,progress_total=?,error=?,updated_at=? WHERE id=?",
+                (counts["done"] + counts["failed"], counts["total"], message, _now(), batch_id),
+            )
 
     def _write_analysis_artifacts(self, batch_id: str, context: dict) -> None:
         """任务结束后一次性落 manifest/metrics，供排查与历史兼容；发布仍以决策表为准。"""

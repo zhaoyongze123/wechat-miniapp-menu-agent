@@ -9,15 +9,29 @@
 
 export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
-export interface ApiRequest {
+/**
+ * 二进制/流式原始请求体：显式排除 `string`，在编译期禁止调用方误传
+ * `body: JSON.stringify(...)` 导致缺失 `Content-Type: application/json`（#163）。
+ */
+export type BinaryBodyInit = Exclude<BodyInit, string>
+
+interface ApiRequestBase {
   method?: ApiMethod
-  /** JSON 请求体；与 body 二选一。 */
-  json?: unknown
-  /** 原始请求体（上传等二进制场景）。 */
-  body?: BodyInit | undefined
   signal?: AbortSignal | undefined
   headers?: Record<string, string>
 }
+
+export type ApiRequest =
+  | (ApiRequestBase & {
+      /** JSON 请求体；传输层自动序列化并附带 `Content-Type: application/json`。 */
+      json?: unknown
+      body?: never
+    })
+  | (ApiRequestBase & {
+      json?: never
+      /** 原始二进制请求体（仅用于文件上传等场景）。 */
+      body: BinaryBodyInit
+    })
 
 export class ApiError extends Error {
   readonly status: number
@@ -82,7 +96,7 @@ async function send(path: string, request: ApiRequest, freshSession: boolean): P
   const method = request.method ?? 'GET'
   const headers: Record<string, string> = { Accept: 'application/json', ...request.headers }
   if (method !== 'GET') headers['X-Capture-Token'] = await ensureSession(freshSession)
-  let body = request.body
+  let body: BodyInit | undefined = request.body
   if (request.json !== undefined) {
     headers['Content-Type'] = 'application/json'
     body = JSON.stringify(request.json)
@@ -145,7 +159,7 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
 }
 
 /** 上传原始字节时使用：不设置 JSON 头，令牌与错误处理保持一致。 */
-export function apiUpload<T>(path: string, body: BodyInit, signal?: AbortSignal): Promise<T> {
+export function apiUpload<T>(path: string, body: BinaryBodyInit, signal?: AbortSignal): Promise<T> {
   return apiFetch<T>(path, { method: 'PUT', body, ...(signal ? { signal } : {}) })
 }
 

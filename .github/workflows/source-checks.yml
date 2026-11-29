@@ -88,12 +88,73 @@ jobs:
         run: uvx pyright
       - name: 敏感信息扫描门禁（禁止凭据与隐私数据入库）
         run: python3 deploy/tools/audit_sensitive.py
+      - name: Node 动作契约与 Prompt 分层测试（65 用例）
+        working-directory: app
+        run: node --test tests/test_*.mjs
       - name: 全量通用测试（unit / integration / contract / perf 回归门禁）
         working-directory: app
         run: |
           uv sync --frozen --python 3.12
           # 不再手工维护文件名清单：新增测试随目录自动纳入门禁；tests/perf 锁定 SQL 次数与索引回归。
           uv run --frozen pytest -q tests/unit tests/integration tests/contract tests/perf
+
+  e2e-smoke:
+    if: ${{ inputs.frontend || inputs.backend }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.3'
+          enable-cache: true
+          cache-dependency-glob: 'app/uv.lock'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/web-react/package-lock.json
+      - name: 缓存 Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('app/web-react/package-lock.json') }}
+      - name: 安装前后端运行依赖与 Chromium
+        run: |
+          (cd app && uv sync --frozen --python 3.12)
+          (cd app/web-react && npm ci --no-audit --no-fund)
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            (cd app/web-react && npx playwright install --with-deps chromium)
+          else
+            (cd app/web-react && npx playwright install-deps chromium)
+          fi
+      - name: 启动隔离 FastAPI 并执行 Playwright 读写冒烟 E2E
+        run: |
+          set -euo pipefail
+          E2E_DATA="$RUNNER_TEMP/mc-e2e-data"
+          mkdir -p "$E2E_DATA"
+          (
+            cd app
+            exec uv run --frozen python -c "
+          import uvicorn
+          from pathlib import Path
+          from menu_capture.api.server import create_app
+          app = create_app(Path('$E2E_DATA'))
+          uvicorn.run(app, host='127.0.0.1', port=18765, log_level='warning')
+          "
+          ) > "$RUNNER_TEMP/e2e-server.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18765/healthz > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18765/healthz > /dev/null
+          cd app/web-react
+          E2E_BASE_URL=http://127.0.0.1:18765 npm run test:e2e
 
   windows-contract:
     if: ${{ inputs.windows_contract }}
@@ -127,7 +188,7 @@ jobs:
           "$RUNNER_TEMP/updater-venv/bin/python" -m pytest -q deploy/hub-update/test_hub_updater.py
   gate:
     if: always()
-    needs: [react-web, backend-check, windows-contract, hub-updater]
+    needs: [react-web, backend-check, e2e-smoke, windows-contract, hub-updater]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -137,13 +198,15 @@ jobs:
           REACT_RESULT: ${{ needs.react-web.result }}
           BACKEND_REQUIRED: ${{ inputs.backend }}
           BACKEND_RESULT: ${{ needs.backend-check.result }}
+          E2E_REQUIRED: ${{ inputs.frontend || inputs.backend }}
+          E2E_RESULT: ${{ needs.e2e-smoke.result }}
           WINDOWS_REQUIRED: ${{ inputs.windows_contract }}
           WINDOWS_RESULT: ${{ needs.windows-contract.result }}
           HUB_REQUIRED: ${{ inputs.hub_updater }}
           HUB_RESULT: ${{ needs.hub-updater.result }}
         run: |
           set -euo pipefail
-          for job in REACT BACKEND WINDOWS HUB; do
+          for job in REACT BACKEND E2E WINDOWS HUB; do
             required="${job}_REQUIRED"
             result="${job}_RESULT"
             expected=skipped
