@@ -45,6 +45,7 @@
 - 提交前运行 `npm run lint:design`；确需原生控件或业务专用颜色时，按“文件、规则、原因”登记到 `docs/design-system/acceptance-matrix.md` 与门禁白名单，禁止整目录放行。
 - Storybook 仅用于开发与回归：`npm run storybook` / `npm run build-storybook`，不进入生产安装包或 Hub 镜像。
 - Python 改动按 `pyproject.toml` 对受影响路径执行 Ruff 检查。
+- 本地迭代优先跑增量验证：后端 `uv run pytest --testmon`（首次全量收集依赖，之后只跑受改动影响的用例），需要全量时用 `uv run pytest -n auto`；前端 `npm run test:changed`（相对 `origin/main`）。提交前仍按影响范围补齐必要的全量检查。
 
 ## 提交与交付
 

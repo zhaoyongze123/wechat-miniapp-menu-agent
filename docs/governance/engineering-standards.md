@@ -57,6 +57,7 @@
 - **变更影响分流**：[change_plan.py](../../deploy/tools/change_plan.py)（`risk` 与 PR 检查域解耦；仅在未知路径或 `force_full` 时全量执行）。
 - **Python 静态检查**：Ruff 规则见 [app/pyproject.toml](../../app/pyproject.toml)；Pyright 增量覆盖名单见 [app/pyrightconfig.json](../../app/pyrightconfig.json)（按高变更频次与接口边界渐进扩充）。
 - **前端静态检查**：TypeScript 严格模式见 [tsconfig.app.json](../../app/web-react/tsconfig.app.json)，最小高信噪比 ESLint 见 [eslint.config.mjs](../../app/web-react/eslint.config.mjs)，设计系统门禁见 `npm run lint:design`。
+- **本地增量验证**：后端 `pytest --testmon`（pytest-testmon 依赖追踪，只跑受影响用例）与 `pytest -n auto`（pytest-xdist 并行全量）；前端 `npm run test:changed`（Vitest `--changed origin/main`）与 ESLint `--cache`。依赖声明见 [app/pyproject.toml](../../app/pyproject.toml) 与 [package.json](../../app/web-react/package.json)。
 - **编码规范**：统一 UTF-8（无 BOM），换行 LF，规则见 `.editorconfig`。
 
 ## 前端设计体系

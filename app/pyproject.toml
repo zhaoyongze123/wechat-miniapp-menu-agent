@@ -27,7 +27,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "cryptography>=45,<47"]
+dev = [
+    "pytest>=8,<10",
+    "cryptography>=45,<47",
+    "pytest-xdist>=3.6,<4",
+    "pytest-testmon>=2.1,<3",
+]
 # Windows 构建机专用：PyInstaller 与 Velopack SDK 由 uv.lock 锁定，构建脚本不再裸装最新版。
 build = [
   "pyinstaller>=6.11,<7",
