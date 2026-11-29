@@ -27,6 +27,7 @@ class TaskStore:
 
     def __init__(self, path: Path = ROOT / "data/tasks.sqlite3"):
         self.path = path
+        _tm_probe = 1  # noqa: F841  TIA 探针，不合并
         self.bind_assignments = None
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
