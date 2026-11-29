@@ -38,6 +38,8 @@ jobs:
           fetch-depth: 0
       - name: Validate impact policy
         run: python3 -m unittest discover -s deploy/tools -p test_change_plan.py
+      - name: Audit tracked files for hardcoded secrets
+        run: python3 deploy/tools/audit_sensitive.py
       - name: Analyze branch against main merge-base
         id: detect
         env:

@@ -15,8 +15,14 @@ class PolicyTests(unittest.TestCase):
         self.assertFalse(doc["build"])
         test = cp.classify(["app/tests/unit/test_delivery.py"])
         self.assertTrue(test["backend"])
+        self.assertFalse(test["frontend"])
         self.assertFalse(test["release_needed"])
         self.assertFalse(test["build"])
+        fe_test = cp.classify(["app/web-react/src/api/client.test.ts", "app/web-react/e2e/smoke.spec.ts"])
+        self.assertTrue(fe_test["frontend"])
+        self.assertFalse(fe_test["backend"])
+        self.assertFalse(fe_test["release_needed"])
+        self.assertFalse(fe_test["build"])
         contract = cp.classify(["app/tests/contract/test_windows.py"])
         self.assertTrue(contract["packaging"])
         self.assertFalse(contract["release_needed"])
@@ -56,20 +62,44 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(p["backend"])
         self.assertFalse(p["hub_regression"])
 
-    def test_high_risk_fails_closed(self):
-        for path in [
-            "app/menu_capture/storage/store.py", "app/menu_capture/api/server.py",
-            "app/menu_capture/shared/delivery.py", "app/menu_capture/updates/velopack_backend.py",
-            "app/menu_capture/unknown/new.py", "app/uv.lock", "app/ui_tars/adapter.mjs",
-            "deploy/hub/compose.yaml", "deploy/hub-update/hub_updater.py",
-            "deploy/windows/build.ps1", ".github/workflows/windows-release.yml",
-            "unknown.md", "app/web-react/package-lock.json",
-        ]:
-            with self.subTest(path=path):
+    def test_high_risk_scoped_vs_fail_closed(self):
+        # 未知路径与 CI 工作流变更仍按 fail-closed 全量打开全部检查开关。
+        for path in [".github/workflows/windows-release.yml", "unknown.md"]:
+            with self.subTest(fail_closed=path):
                 p = cp.classify([path])
                 self.assertEqual(p["risk"], "L3")
                 self.assertTrue(all(p[f] for f in cp.FLAGS))
                 self.assertTrue(p["build"] and p["release_needed"])
+
+        # 纯后端 L3 变更只触发后端与 Hub 回归，不再无脑空跑前端与 hub_updater。
+        store = cp.classify(["app/menu_capture/storage/store.py"])
+        self.assertEqual(store["risk"], "L3")
+        self.assertTrue(store["backend"] and store["hub_regression"] and store["build"])
+        self.assertFalse(store["frontend"] or store["hub_deploy"] or store["packaging"])
+
+        # Windows 采集/更新后端 L3 变更触发 backend + packaging，不触发 frontend 与 hub_updater。
+        upd = cp.classify(["app/menu_capture/updates/velopack_backend.py"])
+        self.assertEqual(upd["risk"], "L3")
+        self.assertTrue(upd["backend"] and upd["packaging"] and upd["build_windows"])
+        self.assertFalse(upd["frontend"] or upd["hub_deploy"] or upd["build_hub"])
+
+        # 纯 Hub 部署变更触发 hub_deploy + hub_regression，不触发 frontend 与 packaging。
+        hub_dep = cp.classify(["deploy/hub-update/hub_updater.py"])
+        self.assertEqual(hub_dep["risk"], "L3")
+        self.assertTrue(hub_dep["hub_deploy"] and hub_dep["hub_regression"] and hub_dep["build_hub"])
+        self.assertFalse(hub_dep["frontend"] or hub_dep["packaging"] or hub_dep["build_windows"])
+
+        # 前端依赖锁文件变更属于前端域（L2），不误触后端与 Hub 回归。
+        fe_lock = cp.classify(["app/web-react/package-lock.json"])
+        self.assertEqual(fe_lock["risk"], "L2")
+        self.assertTrue(fe_lock["frontend"] and fe_lock["build"])
+        self.assertFalse(fe_lock["backend"] or fe_lock["hub_deploy"] or fe_lock["packaging"])
+
+        # 运行时依赖变更（uv.lock）仍触发后端/打包/Hub 回归。
+        uv_lock = cp.classify(["app/uv.lock"])
+        self.assertEqual(uv_lock["risk"], "L3")
+        self.assertTrue(uv_lock["runtime_deps"] and uv_lock["backend"] and uv_lock["packaging"] and uv_lock["hub_regression"])
+        self.assertFalse(uv_lock["frontend"])
 
     def test_mixed_and_force_and_uncertain(self):
         p = cp.classify(["docs/a.md", "app/ui_tars/prompts/a.md", "app/menu_capture/storage/store.py"])

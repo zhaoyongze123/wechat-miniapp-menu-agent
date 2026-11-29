@@ -38,6 +38,11 @@ jobs:
         working-directory: app/web-react
         run: |
           npm ci --no-audit --no-fund
+          npm run generate:api-types
+          if ! git diff --exit-code -- src/api/generated.d.ts; then
+            echo "src/api/generated.d.ts 与 app/openapi.json 不一致，请在本地执行 npm run generate:api-types 并提交"
+            exit 1
+          fi
           npm run typecheck
           npm run lint:code
           npm run lint:design
@@ -95,6 +100,11 @@ jobs:
         working-directory: app
         run: |
           uv sync --frozen --python 3.12
+          uv run --frozen python -m scripts.export_openapi "$RUNNER_TEMP/openapi.json"
+          if ! diff -u openapi.json "$RUNNER_TEMP/openapi.json"; then
+            echo "app/openapi.json 与 FastAPI 实时路由契约漂移，请本地重新导出并同步前端 generated.d.ts"
+            exit 1
+          fi
           # 不再手工维护文件名清单：新增测试随目录自动纳入门禁；tests/perf 锁定 SQL 次数与索引回归。
           uv run --frozen pytest -q tests/unit tests/integration tests/contract tests/perf
 

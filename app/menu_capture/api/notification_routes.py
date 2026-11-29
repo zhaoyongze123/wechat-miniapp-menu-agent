@@ -8,6 +8,11 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from menu_capture.api.schemas import (
+    EmailNotificationTestRequest,
+    EmailNotificationUpdateRequest,
+    WorkerEmailRecipientsRequest,
+)
 from menu_capture.core.config import ConfigStore
 from menu_capture.notifications.dispatcher import NotificationDispatcher
 from menu_capture.notifications.models import ALERT_EVENT_LABELS, AlertEvent
@@ -126,10 +131,10 @@ def register_notification_routes(
         }
 
     @app.put("/api/notifications/email")
-    async def update_email_notification(payload: dict):
+    async def update_email_notification(payload: EmailNotificationUpdateRequest):
         try:
             with control_lock:
-                email_cfg = configs.save_email_notification(payload)
+                email_cfg = configs.save_email_notification(payload.model_dump(exclude_unset=True))
         except (ValidationError, ValueError) as exc:
             raise HTTPException(400, _validation_error_message(exc)) from exc
         hub_synced = False
@@ -164,8 +169,8 @@ def register_notification_routes(
         }
 
     @app.post("/api/notifications/email/test")
-    async def test_email_notification(payload: dict | None = Body(default=None)):
-        body = payload if isinstance(payload, dict) else {}
+    async def test_email_notification(payload: EmailNotificationTestRequest | None = Body(default=None)):
+        body = payload.model_dump() if payload is not None else {}
         target_worker_id = str(body.get("worker_id") or "").strip()
         local_only = bool(body.get("local_only"))
 
@@ -195,10 +200,8 @@ def register_notification_routes(
 
     if hub is not None:
         @app.put("/api/notifications/email/workers/{worker_id}")
-        def update_hub_worker_recipients(worker_id: str, payload: dict):
-            recipients = payload.get("recipients")
-            if not isinstance(recipients, list):
-                raise HTTPException(400, "收件人列表格式无效")
+        def update_hub_worker_recipients(worker_id: str, payload: WorkerEmailRecipientsRequest):
+            recipients = payload.recipients
             try:
                 with control_lock:
                     saved = notification_store.set_worker_recipients(worker_id, [str(x) for x in recipients])

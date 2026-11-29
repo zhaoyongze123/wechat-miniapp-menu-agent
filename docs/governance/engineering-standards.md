@@ -6,10 +6,10 @@
 
 | 层 | 位置 | 职责 | 约束 |
 | --- | --- | --- | --- |
-| 传输 | `menu_capture/server.py`、`shared_routes.py` | HTTP 路由、鉴权、参数校验、错误映射 | 不写业务规则，不直接操作执行器内部状态 |
-| 业务 | `batch_management.py`、`rejections.py`、`materials.py`、`annotation.py` | 批次、素材版本、审核与标注流程 | 跨模块走显式接口，不共享可变全局状态 |
-| 执行 | `uipath_runner.py`、`ui_tars_trial.py`、`windows_desktop.py` | 机器人与桌面执行、协议与超时 | 失败要可归因，不吞异常；平台分支显式判断 |
-| 状态与存储 | `store.py`、`shared*.py` | SQLite 事实源、共享分配与同步 | 唯一事实源；迁移只做前向兼容 |
+| 传输 | `menu_capture/api/server.py`、`shared_routes.py`、`notification_routes.py`、`api/routers/` | HTTP 路由、鉴权、参数校验、OpenAPI 契约与错误映射 | 不写业务规则，不直接操作执行器内部状态；变更接口后同步 `app/openapi.json` 与 `generated.d.ts` |
+| 业务 | `materials/`、`annotation/`、`quality/`、`projects/`、`notifications/` | 批次、素材版本、审核、标注与通知流程 | 跨模块走显式接口，不共享可变全局状态 |
+| 执行 | `capture/uipath_runner.py`（现役主执行器，旧 UiPath CLI 已退役）、`capture/windows_desktop.py`、`agent/ui_tars_trial.py` | 原生桌面执行、GUI Agent 编排、协议与超时 | 失败要可归因，不吞异常；平台分支显式判断 |
+| 状态与存储 | `storage/store.py`、`storage/migrations.py`、`shared/` | SQLite 事实源、版本化迁移、共享分配与同步 | 唯一事实源；迁移只做前向兼容 |
 | 展示 | `web-react/` → `web/react/` | React 控制台 | 不在前端复制服务端业务状态；构建产物随代码提交 |
 
 - 新能力优先落在既有层内；跨层需求先加契约，再改实现。
@@ -49,14 +49,15 @@
 - 同一场景复用现有测试、截图和记录。PR 引用证据即可，避免重复构建、截图、报告或扩大测试范围。
 - 区分“代码实现”“测试通过”“真实业务验收”，汇报时分别说明。
 
-## 静态检查与格式
+## 静态检查与质量门禁（单一事实源）
 
-- Python：Ruff，配置在 `app/pyproject.toml`。
-  - 门禁规则：`E9`、`F63`、`F7`、`F82`（语法错误、未定义名、无效比较、无效 f-string），当前 0 项。
-  - 存量基线：`E4,E7,E9,F` 共 65 项（多语句单行、未使用导入/变量等），按模块逐步治理，不做一次性全量格式化。
-  - 本地使用 `uvx ruff check <受影响路径>`。遇到全局配置变动等实际跨模块影响时再扩大检查范围。
-- 前端：`tsc -b --noEmit`（`npm run typecheck`）与 Vitest 作为门禁；ESLint 暂不引入，原因见 [治理报告](repository-audit-2026-11.md)，如需引入须先固化基线并只拦截新增问题。
-- 编码统一 UTF-8（无 BOM），换行 LF，规则见 `.editorconfig`。
+具体启用规则、覆盖文件清单与执行命令以配置文件和工作流为唯一事实源，不在文档中手抄重复清单：
+
+- **CI 门禁编排**：[source-checks.yml](../../.github/workflows/source-checks.yml)（React 构建/单测/OpenAPI 类型漂移、Ruff、Pyright、Node `.mjs` 契约、Pytest `unit/integration/contract/perf`、Playwright 真实前后端读写冒烟、`windows-contract`、`hub-updater`）与 [ci.yml](../../.github/workflows/ci.yml)（PR 自动触发与 `audit_sensitive.py`）。
+- **变更影响分流**：[change_plan.py](../../deploy/tools/change_plan.py)（`risk` 与 PR 检查域解耦；仅在未知路径或 `force_full` 时全量执行）。
+- **Python 静态检查**：Ruff 规则见 [app/pyproject.toml](../../app/pyproject.toml)；Pyright 增量覆盖名单见 [app/pyrightconfig.json](../../app/pyrightconfig.json)（按高变更频次与接口边界渐进扩充）。
+- **前端静态检查**：TypeScript 严格模式见 [tsconfig.app.json](../../app/web-react/tsconfig.app.json)，最小高信噪比 ESLint 见 [eslint.config.mjs](../../app/web-react/eslint.config.mjs)，设计系统门禁见 `npm run lint:design`。
+- **编码规范**：统一 UTF-8（无 BOM），换行 LF，规则见 `.editorconfig`。
 
 ## 前端设计体系
 
@@ -114,7 +115,7 @@ Review 结论为通过、条件通过、需修复或证据不足。P0 为严重�
 - 下载/安装/镜像切换必须有独立执行器、事务锁与健康检查；不得把 Docker Socket、宿主机 shell 或任意路径暴露给业务容器/浏览器。
 - CI 临时 artifact 默认保留 14 天；正式 Release 资产独立永久保留。
 
-1. **开发与评审**期间，Issue 实施、提交、PR、合并及标签推送不得主动触发完整发布工作流。维护者授权时可手动运行 `ci.yml`（分支相对 main merge-base，仅源码检查，不使用发布密钥或完整打包）；自动 PR 触发须完成验证后单独启用。合并依据本地验证、必要轻量 CI 证据及仓库现行保护规则。
+1. **开发与评审**期间，PR 自动触发轻量源码 CI（`ci.yml` → `source-checks.yml`，按 `change_plan.py` 域影响分流，不使用发布密钥或完整打包）；Issue 实施、提交、PR、合并及标签推送不得主动触发完整发布工作流（`windows-release.yml`）。合并依据 `ci-gate` 绿灯与仓库分支保护规则。
 2. **集成交付**在本轮所有开发任务完成后集中进行。锁定候选提交、版本和必要的升级基线，默认同一交付手动运行一次 [发布工作流](../../.github/workflows/windows-release.yml)。各 Issue 共用这次验收。统一 `deploy/tools/change_plan.py` 使用 Git 与 GitHub CLI 确认累计变更；纯文档/测试默认不打包，普通版本保留通用后端测试、静态前端产物与平台契约、构建/健康/签名检查；高风险或未知变更执行完整适用验收。`force_full` 可要求完整隔离验收但不能绕过发布资格。
 3. **集成失败**时先读取该次日志，针对失败原因在本地隔离修复和验证。同一 SHA/版本/渠道及输入不变时优先使用 GitHub 原生失败任务重跑，确认同 run 成功产物仍可用；新提交不得冒用旧最终产物。重新派发、重跑失败作业或重跑整条工作流前，均须在维护者明确授权范围内（可在本轮开始时一次授权有界重试）；超出范围另行确认。更换提交、分支或版本号不重置本轮次数。
 4. **交付产物**使用已验收的同一份 EXE、Hub 镜像归档、更新清单和校验值，按提交、版本与摘要核对。显式选择 `create_release` 时，工作流可用验收产物准备 Release 草稿。正式发布和生产部署须在用户明确授权范围内（可一次授权本轮两者），已正式发布的版本禁止覆盖。

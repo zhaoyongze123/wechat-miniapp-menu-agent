@@ -36,7 +36,8 @@
 - 最小变更，遵循现有分层与命名；先定位根因再改代码，不在展示层打补丁。
 - 新增通用基础设施、引入/替换核心依赖或重大架构设计前，必须先完成[技术选型与复用评估](docs/governance/engineering-standards.md#技术选型与复用优先)：优先复用平台原生能力、项目已有组件和成熟框架/SDK；先比较方案与验证关键兼容性，再确定最小自研边界。未完成评估不得直接自研已有成熟方案的通用能力；已批准方案复用有效证据，不重复调研。
 - 状态保持唯一事实源；不引入无依据的缓存、去重或异常吞并。
-- 日常开发、Issue 实施、提交、PR 和合并阶段默认本地按风险验证；仅在维护者授权范围内允许手动触发轻量源码 CI（`ci.yml`），不得触发完整 Windows 安装包、Hub 镜像或发布归档。轻量 PR 自动触发须完成隔离验证并经维护者确认后启用。
+- 日常开发与 PR 自动触发轻量源码 CI（`.github/workflows/ci.yml` + `source-checks.yml`），按 `deploy/tools/change_plan.py` 域影响分流执行，不得在 PR 阶段触发完整 Windows 安装包、Hub 镜像或发布归档。
+- 全部具体静态检查、契约漂移、E2E 与测试目录清单以 `.github/workflows/source-checks.yml`、`app/pyproject.toml`、`app/pyrightconfig.json`、`app/web-react/eslint.config.mjs` 为唯一事实源（Single Source of Truth）。
 - 按改动范围与风险执行必要的本地单测、类型检查、Lint 和针对性集成测试。数据库、并发、权限、安装、升级和回滚等高风险改动保留必要验证，优先在隔离环境复用既有产物。已确认且未受影响的验收证据直接引用，避免重复构建、截图、报告和无关测试。
 - 全部开发任务完成后，默认同一交付手动运行一次按变更及风险选择的集成 CI，必要时使用 `force_full`。失败后读取日志、本地修复和验证，再次触发或重跑须在维护者明确授权范围内；可一次授权本轮有界重试。详见 [发布与云端构建](docs/governance/engineering-standards.md#发布与云端构建)。
 - 涉及前端时按影响执行类型检查和相关测试。提交前生成并核对受改动影响的 `web/react` 静态资源。
@@ -56,7 +57,7 @@
 
 - 唯一源码根为 `app/`；历史 `compat/uipath/` 已正式退役并移除，Windows 桌面采集全面采用原生 Win32 驱动。
 - 后端 `app/menu_capture/` 按域分包：`api/`、`capture/`、`desktop/`、`vision/`、`agent/`、`materials/`、`annotation/`、`quality/`、`shared/`、`storage/`、`updates/`、`core/`；跨域依赖只走显式接口。
-- 测试在 `app/tests/`，按 `unit/`、`integration/`、`contract/`、`platform/` 与 `fixtures/` 组织；测试不得依赖个人机器路径或未提交的运行数据。
+- 测试在 `app/tests/`（`unit/`、`integration/`、`contract/`、`perf/`、`test_*.mjs` 均已纳入 CI，`platform/` 仅保留依赖 Windows 实机归档数据的回归）与 `app/web-react/e2e/`（Playwright 读写冒烟）；测试不得依赖个人机器路径或未提交的运行数据。
 - 部署脚本在 `deploy/hub/`、`deploy/hub-update/`、`deploy/migration/`、`deploy/windows/`；文档入口为 [docs/README.md](docs/README.md)。
 
 ## 文档
