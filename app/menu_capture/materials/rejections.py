@@ -89,20 +89,29 @@ class RejectionService:
 
     def _all(self, project_id: str | None = None) -> list[dict]:
         rows = self.materials.rejections(project_id=project_id) if self.materials is not None else []
-        current = ({task["id"] for task in self.materials.effective_capture_tasks(project_id=project_id)}
-                   if self.current_only and self.materials is not None else None)
         batch_name_counts: dict[str, dict[str, int] | None] = {}
-        raw_rejections = [
-            task for task in self.tasks.rejections()
-            if not ((current is not None and task["id"] not in current) or capture_outcome(task) != "rejected")
-        ]
-        if project_id is not None and raw_rejections:
-            proj_map = self._task_project_ids(task["id"] for task in raw_rejections)
-            raw_rejections = [task for task in raw_rejections if proj_map.get(str(task["id"])) == project_id]
+        if self.current_only and self.materials is not None:
+            # Hub 模式直接以当前有效发布任务为事实源，避免全库扫描历史不合格任务与重复关联 run_actions。
+            effective_tasks = self.materials.effective_capture_tasks(project_id=project_id)
+            raw_rejections = [task for task in effective_tasks if capture_outcome(task) == "rejected"]
+            run_ids_map = self.tasks.latest_run_ids(task["id"] for task in raw_rejections) if raw_rejections else {}
+            for task in raw_rejections:
+                if not task.get("run_id"):
+                    task["run_id"] = run_ids_map.get(str(task["id"]), "")
+        else:
+            raw_rejections = [
+                task for task in self.tasks.rejections()
+                if capture_outcome(task) == "rejected"
+            ]
+            if project_id is not None and raw_rejections:
+                proj_map = self._task_project_ids(task["id"] for task in raw_rejections)
+                raw_rejections = [task for task in raw_rejections if proj_map.get(str(task["id"])) == project_id]
         names_map = self._observed_names_map((task["id"] for task in raw_rejections), project_id) if raw_rejections else {}
         if raw_rejections:
             needed_batches = list(dict.fromkeys(
-                str(task.get("material_batch_id") or "") for task in raw_rejections if task.get("material_batch_id")
+                str(task.get("material_batch_id") or task.get("batch_id") or "")
+                for task in raw_rejections
+                if (task.get("material_batch_id") or task.get("batch_id"))
             ))
             if needed_batches:
                 with self.tasks.connect() as db:
@@ -129,7 +138,7 @@ class RejectionService:
         for task in raw_rejections:
             code = task.get("reject_reason", "")
             source_path = Path(task["source_path"])
-            batch_id = task.get("material_batch_id", "") or ""
+            batch_id = task.get("material_batch_id") or task.get("batch_id") or ""
             can_return, return_disabled_reason = False, "该任务未关联素材批次，无法打回素材清洗"
             if batch_id:
                 counts = batch_name_counts.get(batch_id)
@@ -155,7 +164,7 @@ class RejectionService:
                 "status": task["status"],
                 "stage": task["stage"],
                 "batch_id": batch_id,
-                "batch_name": task.get("material_batch_name", "") or "",
+                "batch_name": task.get("material_batch_name") or task.get("batch_name") or "",
                 "task_id": task["id"],
                 "run_id": task.get("run_id", ""),
                 # 伴随提取的实际门店名称：原始编号仍是主键，名称只作为附带信息展示/导出。
@@ -510,16 +519,16 @@ class RejectionService:
     def store_name_rows(self, *, project_id: str | None = None) -> list[dict]:
         """全量门店名称清单：名称提取独立于采集结果，覆盖成功、待检查与不合格。
 
-        以全部未归档任务为范围；原始任务编号与原始门店名称来自任务本身，
-        实际观察名称按当前有效结果归属（Hub）或当前采集轮次（Worker/单机）批量读取，
-        不跨轮次回退，避免历史名称掩盖本轮撤销或换版；同时附带任务/模型 reason 便于人工核对。
+        Hub 模式以当前有效发布任务为范围（与工作台、不合格清单口径一致，排除换版与删批次旧任务）；
+        Worker/单机模式以未归档任务为范围；实际观察名称按有效结果归属批量读取，不跨轮次回退。
         """
-        active = [task for task in self.tasks.tasks() if not task.get("archived_at")]
-        if not active:
-            return []
-        if project_id is not None:
-            proj_map = self._task_project_ids(task["id"] for task in active)
-            active = [task for task in active if proj_map.get(str(task["id"])) == project_id]
+        if self.current_only and self.materials is not None:
+            active = self.materials.effective_capture_tasks(project_id=project_id)
+        else:
+            active = self.tasks.active_tasks()
+            if active and project_id is not None:
+                proj_map = self._task_project_ids(task["id"] for task in active)
+                active = [task for task in active if proj_map.get(str(task["id"])) == project_id]
         if not active:
             return []
         names_map = self._observed_names_map((task["id"] for task in active), project_id)
