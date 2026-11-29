@@ -2,6 +2,17 @@
 
 格式参考 Keep a Changelog，版本号沿用安装包的语义化版本。历史版本说明依据仓库记录与发布产物整理，未单独发布的版本只记录范围。
 
+## [0.5.19] - 2026-11-29
+
+### 修复
+
+- 根治采集端 `SharedWorker` 后台同步线程因未捕获异常（如 `sqlite3.OperationalError: database is locked` 或其他运行时异常）静默退出导致服务存活但 Hub 判定永久离线的问题：为 `_run()` 增设顶层异常兜底与自动退避重试，并在 `poll()` 显式接管 `sqlite3.Error` 纳入既有迟滞与恢复状态机。
+- 修复 Hub 导出预览（不合格门店清单与全量门店名称）偶发超时及全量门店统计口径膨胀问题：Hub 模式直接以当前有效发布任务（`effective_capture_tasks`）作为唯一事实源，消除已被换版/删批次替代的历史任务重复计数，并用覆盖索引 `run_actions_task_run` 消除对十余万行 `run_actions` 表的随机回表。
+
+### 变更
+
+- 工程治理与稳定性提升（#164、#165、#166）：收紧前端 `apiFetch` 类型互斥防止遗漏 `Content-Type: application/json`，接入 Playwright 读写冒烟 E2E 与 OpenAPI-TS 契约门禁，拆解 `uipath_runner` 核心子域并扩大 Pyright 静态门禁覆盖。
+
 ## [0.5.18] - 2026-11-28
 
 ### 修复

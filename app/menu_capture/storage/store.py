@@ -386,12 +386,11 @@ class TaskStore:
             ).fetchone() is not None
             if has_batch_runs:
                 rows = db.execute("""
-                    SELECT t.*, a.run_id, br.material_batch_id,
+                    SELECT t.*,
+                        (SELECT latest.run_id FROM run_actions latest WHERE latest.task_id=t.id ORDER BY latest.id DESC LIMIT 1) AS run_id,
+                        br.material_batch_id,
                         b.name AS material_batch_name
                     FROM tasks t
-                    LEFT JOIN run_actions a ON a.id=(
-                        SELECT MAX(latest.id) FROM run_actions latest WHERE latest.task_id=t.id
-                    )
                     -- 取最近一次真正绑定素材批次的运行；后续未绑定批次的运行不应让记录重新出现在不合格清单里。
                     LEFT JOIN runs br ON br.id=(
                         SELECT r2.id FROM run_actions a2 JOIN runs r2 ON r2.id=a2.run_id
@@ -417,6 +416,30 @@ class TaskStore:
             # 保证控制台与按批次筛选的不合格清单使用同一归属口径。
             self._bind_missing_batches(db, items)
         return [item for item in items if not item.pop("_deleted_batch", False)]
+
+    def latest_run_ids(self, task_ids) -> dict[str, str]:
+        """按覆盖索引 run_actions_task_run 批量查询指定任务最近一次运行的 run_id。"""
+        unique = [str(tid) for tid in dict.fromkeys(str(t or "") for t in task_ids) if tid]
+        if not unique:
+            return {}
+        result: dict[str, str] = {}
+        with self.connect() as db:
+            for offset in range(0, len(unique), 500):
+                chunk = unique[offset : offset + 500]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = db.execute(
+                    f"""
+                    SELECT t.id AS task_id,
+                        (SELECT latest.run_id FROM run_actions latest WHERE latest.task_id=t.id ORDER BY latest.id DESC LIMIT 1) AS run_id
+                    FROM tasks t
+                    WHERE t.id IN ({placeholders})
+                    """,
+                    chunk,
+                ).fetchall()
+                for row in rows:
+                    if row["run_id"]:
+                        result[str(row["task_id"])] = str(row["run_id"])
+        return result
 
     def review_candidates(self) -> list[dict]:
         """跨批次的待检查任务：直接以任务状态为事实源，带上最近一次绑定的素材批次。"""

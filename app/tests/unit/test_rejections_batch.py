@@ -86,3 +86,34 @@ def test_capture_rejection_reports_verified_material_target(tmp_path: Path):
     assert result["batch_id"] == batch["batch_id"]
     assert result["can_return_to_materials"] is False
     assert result["return_to_materials_disabled_reason"] == "原批次中无法唯一匹配该门店，无法安全打回"
+
+
+def test_hub_current_only_store_names_and_rejections_exclude_superseded_tasks(tmp_path: Path):
+    app = create_app(tmp_path, role="hub", admin_password="secret")
+    service = RejectionService(app.state.store, app.state.materials, current_only=True)
+    source = _source(tmp_path)
+    app.state.store.scan(source)
+    old_tasks = app.state.store.tasks()
+    assert len(old_tasks) == 2
+
+    # 模拟存在一个已发布但只包含“店甲”的当前有效批次（“店乙”被旧未归档任务残留）
+    app.state.materials.effective_capture_tasks = lambda project_id=None: [  # type: ignore[method-assign]
+        {
+            **old_tasks[0],
+            "batch_id": "b-current",
+            "batch_name": "当前批次",
+            "status": "needs_review",
+            "reject_reason": "other",
+            "reject_detail": "测试原因",
+            "rejected_at": "2026-11-29T10:00:00+08:00",
+        }
+    ]
+    rows = service.store_name_rows(project_id="proj-1")
+    assert len(rows) == 1
+    assert rows[0]["task_id"] == old_tasks[0]["id"]
+
+    listed = service.list(project_id="proj-1")
+    assert len(listed["records"]) == 1
+    assert listed["records"][0]["task_id"] == old_tasks[0]["id"]
+    assert listed["records"][0]["batch_id"] == "b-current"
+    assert listed["records"][0]["batch_name"] == "当前批次"

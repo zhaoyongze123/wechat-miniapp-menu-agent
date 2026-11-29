@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 from ipaddress import ip_address, ip_network
 import json
+import logging
 import os
 import re
+import sqlite3
 import tempfile
 import threading
 import time
@@ -25,6 +27,8 @@ from menu_capture.shared.shared_history import WorkerHistoryDelivery
 from menu_capture.storage.store import TaskStore, now
 from menu_capture.projects.service import LEGACY_ID
 
+
+logger = logging.getLogger(__name__)
 
 TAILSCALE_IPV4 = ip_network("100.64.0.0/10")
 WORKER_CAPABILITIES = "project_scope,run_history,run_summary,software_status"
@@ -152,6 +156,8 @@ class SharedWorker:
             self._persist_connection()
 
     def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
         self._thread = threading.Thread(target=self._run, name="shared-worker", daemon=True)
         self._thread.start()
 
@@ -167,7 +173,15 @@ class SharedWorker:
         try:
             while not self._stop.is_set():
                 if self.connection:
-                    self.poll()
+                    try:
+                        self.poll()
+                    except Exception as exc:  # noqa: BLE001 - 同步守护线程绝不能因未预期异常静默退出
+                        logger.warning("shared_worker_poll_unexpected_error err=%s", type(exc).__name__, exc_info=True)
+                        with self._state_lock:
+                            if self.connection:
+                                self.online = False
+                                self._consecutive_failures += 1
+                                self.error = f"后台同步异常（{type(exc).__name__}），将自动重试"
                 wait_seconds = min(
                     POLL_BACKOFF_MAX_SECONDS,
                     POLL_INTERVAL_SECONDS + self._consecutive_failures * 3,
@@ -1160,7 +1174,7 @@ class SharedWorker:
                         atomic_json(self.credentials, self.connection)
                     except OSError:
                         pass
-        except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+        except (httpx.HTTPError, OSError, ValueError, KeyError, sqlite3.Error) as exc:
             # 失败路径同样要确认凭证未被替换，旧凭证的 401 不能把新连接标记为失效。
             with self._state_lock:
                 if self.connection is not connection:
@@ -1178,6 +1192,8 @@ class SharedWorker:
                     self.error = "采集电脑的配对已失效，本机结果仍保留。请联系管理员。"
                 elif self.connection.get("invalid"):
                     self.error = "采集电脑的配对已失效，本机结果仍保留。请联系管理员。"
+                elif isinstance(exc, sqlite3.Error):
+                    self.error = "本机数据库繁忙，稍后自动重试"
                 elif isinstance(exc, (httpx.HTTPError, KeyError)):
                     self.error = "共享工作台暂不可达，已下载门店可继续采集"
                 else:
