@@ -33,6 +33,14 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: app/web-react/package-lock.json
+      - name: 恢复 ESLint 增量缓存
+        if: ${{ inputs.frontend }}
+        uses: actions/cache@v4
+        with:
+          path: app/web-react/node_modules/.cache/eslint
+          key: ${{ runner.os }}-eslint-${{ hashFiles('app/web-react/package-lock.json', 'app/web-react/eslint.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-eslint-${{ hashFiles('app/web-react/package-lock.json', 'app/web-react/eslint.config.mjs') }}-
       - name: 校验 React 底座、单测与提交的构建产物
         if: ${{ inputs.frontend }}
         working-directory: app/web-react
@@ -106,7 +114,8 @@ jobs:
             exit 1
           fi
           # 不再手工维护文件名清单：新增测试随目录自动纳入门禁；tests/perf 锁定 SQL 次数与索引回归。
-          uv run --frozen pytest -q tests/unit tests/integration tests/contract tests/perf
+          # pytest-xdist 按 CPU 并行，用例集合与串行完全一致。
+          uv run --frozen pytest -q -n auto tests/unit tests/integration tests/contract tests/perf
 
   e2e-smoke:
     if: ${{ inputs.frontend || inputs.backend }}
