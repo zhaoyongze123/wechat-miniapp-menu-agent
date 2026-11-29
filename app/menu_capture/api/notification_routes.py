@@ -49,10 +49,12 @@ def register_notification_routes(
         return hub.authenticate(token)
 
     def _validation_error_message(exc: Exception) -> str:
-        if isinstance(exc, ValidationError):
-            errors = exc.errors()
-            if errors:
-                msg = str(errors[0].get("msg") or "参数格式无效")
+        errors_fn = getattr(exc, "errors", None)
+        if isinstance(exc, ValidationError) and callable(errors_fn):
+            errors = errors_fn()
+            if isinstance(errors, list) and errors:
+                first = errors[0]
+                msg = str((first.get("msg") if isinstance(first, dict) else None) or "参数格式无效")
                 if msg.startswith("Value error, "):
                     msg = msg[len("Value error, "):]
                 return msg

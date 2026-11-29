@@ -7255,13 +7255,13 @@ export interface operations {
     };
     assignment_records_api_shared_assignments_get: {
         parameters: {
-            query?: {
+            query: {
+                project_id: string;
                 worker_id?: string;
                 phase?: "" | "assigned" | "ready" | "completed" | "reclaimed" | "history";
                 q?: string;
                 page?: number;
                 size?: number;
-                project_id?: string;
             };
             header?: never;
             path?: never;

@@ -6729,6 +6729,17 @@
         "parameters": [
           {
             "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "worker_id",
             "required": false,
             "schema": {
@@ -6788,17 +6799,6 @@
               "minimum": 1,
               "title": "Size",
               "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "project_id",
-            "required": false,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Project Id",
-              "type": "string"
             }
           }
         ],

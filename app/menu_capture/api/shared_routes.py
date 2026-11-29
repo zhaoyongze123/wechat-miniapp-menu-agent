@@ -97,12 +97,12 @@ def register_shared_routes(app: FastAPI, role: str, hub: SharedHub | None,
             return hub.set_update_rollout(payload["mode"], payload["worker_ids"])
 
     @app.get("/api/shared/assignments", response_model=SharedAssignmentsResponse)
-    def assignment_records(worker_id: Annotated[str, Query(max_length=64)] = "",
+    def assignment_records(project_id: Annotated[str, Query(min_length=1, max_length=128)],
+                           worker_id: Annotated[str, Query(max_length=64)] = "",
                            phase: Literal["", "assigned", "ready", "completed", "reclaimed", "history"] = "",
                            q: Annotated[str, Query(max_length=240)] = "",
                            page: Annotated[int, Query(ge=1)] = 1,
-                           size: Annotated[int, Query(ge=1, le=100)] = 30,
-                           project_id: Annotated[str, Query(min_length=1, max_length=128)] = ...):
+                           size: Annotated[int, Query(ge=1, le=100)] = 30):
         return hub.assignment_records(worker_id=worker_id, phase=phase, query=q, page=page, size=size,
                                       project_id=project_id)
 
