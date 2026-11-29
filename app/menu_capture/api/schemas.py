@@ -125,3 +125,31 @@ class SlowRequestsResponse(_CompatModel):
     slow_ms_threshold: float
     large_bytes_threshold: int
     alerts: list[SlowRequestAlert] = Field(default_factory=list)
+
+
+class EmailNotificationUpdateRequest(_CompatModel):
+    enabled: bool = False
+    provider: str = "smtp"
+    smtp_host: str = ""
+    smtp_port: int = 465
+    use_ssl: bool = True
+    sender: str = ""
+    username: str = ""
+    recipients: list[str] = Field(default_factory=list)
+    cc_global_on_worker_override: bool = True
+    cooldown_minutes: int = 30
+    hourly_limit: int = 10
+    daily_limit: int = 40
+    enabled_events: list[str] = Field(default_factory=list)
+    http_api_url: str = ""
+    secret: str = ""
+    clear_secret: bool = False
+
+
+class EmailNotificationTestRequest(_CompatModel):
+    worker_id: str = ""
+    local_only: bool = False
+
+
+class WorkerEmailRecipientsRequest(_CompatModel):
+    recipients: list[str] = Field(default_factory=list)

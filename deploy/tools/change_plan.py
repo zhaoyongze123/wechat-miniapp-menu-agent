@@ -59,8 +59,21 @@ def is_doc(path: str) -> bool:
     return path.startswith("docs/") or path in DOCS
 
 
+def is_frontend_test(path: str) -> bool:
+    if path.startswith("app/web-react/e2e/"):
+        return True
+    if path.startswith("app/web-react/src/"):
+        name = Path(path).name
+        return ".test." in name or ".spec." in name
+    return False
+
+
 def is_test(path: str) -> bool:
-    return path.startswith("app/tests/") or path == "deploy/tools/test_change_plan.py"
+    return (
+        path.startswith("app/tests/")
+        or path == "deploy/tools/test_change_plan.py"
+        or is_frontend_test(path)
+    )
 
 
 def _component_impact(path: str) -> tuple[bool, bool]:
@@ -78,15 +91,19 @@ def classify(files: list[str], *, force_full: bool = False, uncertain: bool = Fa
     release_needed = uncertain
     build_windows = uncertain
     build_hub = uncertain
+    full_blast = uncertain
     reasons = []
     for path in files:
         if is_doc(path):
             continue
         if is_test(path):
             # Changed tests still run; they are not a new runtime version.
-            plan["backend"] = True
-            if path.startswith(("app/tests/contract/", "app/tests/platform/")):
-                plan["packaging"] = True
+            if is_frontend_test(path):
+                plan["frontend"] = True
+            else:
+                plan["backend"] = True
+                if path.startswith(("app/tests/contract/", "app/tests/platform/")):
+                    plan["packaging"] = True
             continue
         release_needed = True
         affects_win, affects_hub = _component_impact(path)
@@ -94,11 +111,19 @@ def classify(files: list[str], *, force_full: bool = False, uncertain: bool = Fa
         build_hub = build_hub or affects_hub
         if path in RUNTIME:
             plan["runtime_deps"] = True
+            plan["backend"] = True
+            plan["packaging"] = True
+            plan["hub_deploy"] = True
+            plan["hub_regression"] = True
             risk = 3
         elif path.startswith("app/ui_tars/prompts/"):
             plan["prompts"] = plan["backend"] = True
             risk = max(risk, 1)
-        elif path.startswith(("app/web-react/src/", "app/web/react/")):
+        elif path.startswith("app/ui_tars/"):
+            plan["backend"] = True
+            plan["packaging"] = True
+            risk = 3
+        elif path.startswith(("app/web-react/", "app/web/react/")):
             plan["frontend"] = True
             risk = max(risk, 2)
         elif path in LOWER_RISK_BACKEND:
@@ -106,21 +131,38 @@ def classify(files: list[str], *, force_full: bool = False, uncertain: bool = Fa
             if path.startswith("app/menu_capture/desktop/"):
                 plan["packaging"] = True
             risk = max(risk, 2)
-        else:
-            risk = 3
-            if path.startswith(("deploy/hub/", "deploy/hub-update/")):
-                plan["hub_deploy"] = True
-            if path.startswith("deploy/windows/"):
+        elif path.startswith(("app/menu_capture/", "app/scripts/", "app/openapi.json")):
+            plan["backend"] = True
+            if affects_hub:
+                plan["hub_regression"] = True
+            if path.startswith(("app/menu_capture/desktop/", "app/menu_capture/capture/", "app/menu_capture/updates/")):
                 plan["packaging"] = True
+            if path == "app/openapi.json":
+                plan["frontend"] = True
+            risk = 3
+        elif path.startswith(("deploy/hub/", "deploy/hub-update/")):
+            plan["hub_deploy"] = True
+            plan["hub_regression"] = True
+            risk = 3
+        elif path.startswith("deploy/windows/"):
+            plan["packaging"] = True
+            risk = 3
+        else:
+            # 未知路径或 CI/工具基础设施变更，按 fail-closed 全量执行。
+            risk = 3
+            full_blast = True
     if uncertain:
         risk = 3
         build_windows = build_hub = True
         reasons.append("baseline or diff uncertain; full gates required")
     if force_full:
         build_windows = build_hub = True
-    if risk == 3 or force_full:
+        full_blast = True
+    if full_blast:
         plan.update(dict.fromkeys(FLAGS, True))
         reasons.append("high risk / explicit full verification")
+    elif risk == 3:
+        reasons.append("high risk backend/deploy change; scoped PR checks with full release regression")
     if not release_needed:
         reasons.append("no runtime changes; no software release")
     if not reasons:
