@@ -33,12 +33,14 @@ jobs:
       release_needed: ${{ steps.detect.outputs.release_needed }}
       build: ${{ steps.detect.outputs.build }}
       backend_tests: ${{ steps.detect.outputs.backend_tests }}
+      tree: ${{ steps.tree.outputs.tree }}
+      parent: ${{ steps.tree.outputs.parent }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Validate impact policy
-        run: python3 -m unittest discover -s deploy/tools -p test_change_plan.py
+        run: python3 -m unittest discover -s deploy/tools -p "test_*.py"
       - name: Audit tracked files for hardcoded secrets
         run: python3 deploy/tools/audit_sensitive.py
       - name: Analyze branch against main merge-base
@@ -49,6 +51,11 @@ jobs:
           args=()
           if [[ "$FORCE_FULL" == "true" ]]; then args+=(--force-full); fi
           python3 deploy/tools/change_plan.py --mode pr "${args[@]}"
+      - name: 记录被验证的合并 tree（供发布复用证明）
+        id: tree
+        run: |
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          echo "parent=$(git rev-parse 'HEAD^1')" >> "$GITHUB_OUTPUT"
   checks:
     needs: changes
     uses: ./.github/workflows/source-checks.yml
@@ -69,3 +76,24 @@ jobs:
       CHECK_RESULT: ${{ needs.checks.result }}
     steps:
       - run: test "$PLAN_RESULT" = success && test "$CHECK_RESULT" = success
+      # 仅 PR 合并引用的成功门禁产出证明；发布时由 deploy/tools/ci_proof.py 按 tree 与父提交核对复用。
+      - name: 写入 tree 级 CI 证明
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          TREE: ${{ needs.changes.outputs.tree }}
+          PARENT: ${{ needs.changes.outputs.parent }}
+          BACKEND_TESTS: ${{ needs.changes.outputs.backend_tests }}
+        run: |
+          mkdir -p ci-proof
+          jq -nc --arg tree "$TREE" --arg base "$PARENT" --arg backend_tests "$BACKEND_TESTS" \
+            --arg pr_head "${{ github.event.pull_request.head.sha }}" \
+            '{tree:$tree, base:$base, backend_tests:$backend_tests, pr_head:$pr_head}' > ci-proof/ci-proof.json
+          cat ci-proof/ci-proof.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          name: ci-proof-${{ needs.changes.outputs.tree }}
+          path: ci-proof/ci-proof.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true

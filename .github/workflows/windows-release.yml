@@ -84,12 +84,14 @@ jobs:
       build_windows: ${{ steps.detect.outputs.build_windows }}
       build_hub: ${{ steps.detect.outputs.build_hub }}
       components: ${{ steps.detect.outputs.components }}
+      proof_ok: ${{ steps.proof.outputs.proof_ok }}
+      backend_proof_ok: ${{ steps.proof.outputs.backend_proof_ok }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Validate impact policy
-        run: python3 -m unittest discover -s deploy/tools -p test_change_plan.py
+        run: python3 -m unittest discover -s deploy/tools -p "test_*.py"
       - name: 校验指定的增量交付条件
         env:
           DELTA_BASE_VERSION: ${{ inputs.delta_base_version }}
@@ -141,18 +143,33 @@ jobs:
               echo "components=windows" >> "$GITHUB_OUTPUT"
               ;;
           esac
+      - name: 核对发布基线以来 PR CI 证明链（可复用则跳过重复源码门禁）
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ steps.detect.outputs.base_ref }}
+          FORCE_FULL: ${{ inputs.force_full }}
+        run: |
+          set -euo pipefail
+          args=(--base "$BASE_REF")
+          if [[ "$FORCE_FULL" == "true" || "$BASE_REF" == "unknown" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            args+=(--force-full)
+          fi
+          python3 deploy/tools/ci_proof.py "${args[@]}"
 
   checks:
     needs: changes
     # 复用候选 run 的产物时不再重跑源码门禁，改由 verify-source 核验源 run 与其产物摘要。
+    # 发布基线以来每个 main 提交都有 tree 级 PR CI 证明时复用其结果，只补跑未被覆盖的域；
+    # 证明缺失、force_full 或非 main 时全量执行。source-checks 的 gate 仍核对预期跳过，checks 保持 success。
     if: ${{ inputs.source_run_id == '' }}
     uses: ./.github/workflows/source-checks.yml
     with:
-      frontend: ${{ needs.changes.outputs.frontend == 'true' }}
-      static_frontend: ${{ needs.changes.outputs.build == 'true' || needs.changes.outputs.frontend == 'true' }}
-      backend: ${{ needs.changes.outputs.build == 'true' || needs.changes.outputs.backend == 'true' }}
-      windows_contract: ${{ needs.changes.outputs.build == 'true' || needs.changes.outputs.packaging == 'true' }}
-      hub_updater: ${{ needs.changes.outputs.build == 'true' || needs.changes.outputs.hub_deploy == 'true' }}
+      frontend: ${{ needs.changes.outputs.proof_ok != 'true' && needs.changes.outputs.frontend == 'true' }}
+      static_frontend: ${{ needs.changes.outputs.proof_ok != 'true' && (needs.changes.outputs.build == 'true' || needs.changes.outputs.frontend == 'true') }}
+      backend: ${{ needs.changes.outputs.backend_proof_ok != 'true' && (needs.changes.outputs.build == 'true' || needs.changes.outputs.backend == 'true') }}
+      windows_contract: ${{ needs.changes.outputs.proof_ok != 'true' && (needs.changes.outputs.build == 'true' || needs.changes.outputs.packaging == 'true') }}
+      hub_updater: ${{ needs.changes.outputs.proof_ok != 'true' && (needs.changes.outputs.build == 'true' || needs.changes.outputs.hub_deploy == 'true') }}
 
   windows:
     # 安装包使用仓库中已提交的前端产物，无需等待门禁；发布仍由 draft 统一等待全部门禁。

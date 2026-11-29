@@ -36,7 +36,7 @@
 - 最小变更，遵循现有分层与命名；先定位根因再改代码，不在展示层打补丁。
 - 新增通用基础设施、引入/替换核心依赖或重大架构设计前，必须先完成[技术选型与复用评估](docs/governance/engineering-standards.md#技术选型与复用优先)：优先复用平台原生能力、项目已有组件和成熟框架/SDK；先比较方案与验证关键兼容性，再确定最小自研边界。未完成评估不得直接自研已有成熟方案的通用能力；已批准方案复用有效证据，不重复调研。
 - 状态保持唯一事实源；不引入无依据的缓存、去重或异常吞并。
-- 日常开发与 PR 自动触发轻量源码 CI（`.github/workflows/ci.yml` + `source-checks.yml`），按 `deploy/tools/change_plan.py` 域影响分流执行（后端测试按 `backend_tests` 选择 testmon 影响选测或 xdist 全量，main 合并后由 `testmon-baseline.yml` 补一次全量回归），不得在 PR 阶段触发完整 Windows 安装包、Hub 镜像或发布归档。
+- 日常开发与 PR 自动触发轻量源码 CI（`.github/workflows/ci.yml` + `source-checks.yml`），按 `deploy/tools/change_plan.py` 域影响分流执行（后端测试按 `backend_tests` 选择 testmon 影响选测或 xdist 全量，main 合并后由 `testmon-baseline.yml` 补一次全量回归；发布时由 `deploy/tools/ci_proof.py` 按 tree 证明链复用已通过的门禁），不得在 PR 阶段触发完整 Windows 安装包、Hub 镜像或发布归档。
 - 全部具体静态检查、契约漂移、E2E 与测试目录清单以 `.github/workflows/source-checks.yml`、`app/pyproject.toml`、`app/pyrightconfig.json`、`app/web-react/eslint.config.mjs` 为唯一事实源（Single Source of Truth）。
 - 按改动范围与风险执行必要的本地单测、类型检查、Lint 和针对性集成测试。数据库、并发、权限、安装、升级和回滚等高风险改动保留必要验证，优先在隔离环境复用既有产物。已确认且未受影响的验收证据直接引用，避免重复构建、截图、报告和无关测试。
 - 全部开发任务完成后，默认同一交付手动运行一次按变更及风险选择的集成 CI，必要时使用 `force_full`。失败后读取日志、本地修复和验证，再次触发或重跑须在维护者明确授权范围内；可一次授权本轮有界重试。详见 [发布与云端构建](docs/governance/engineering-standards.md#发布与云端构建)。
