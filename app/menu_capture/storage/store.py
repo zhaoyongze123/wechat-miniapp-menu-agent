@@ -161,12 +161,13 @@ class TaskStore:
 
     def start_action(self, run_id, task_id, attempt_id, stage, step, action, details) -> int:
         with self.connect() as db:
-            return db.execute(
+            cur = db.execute(
                 "INSERT INTO run_actions(run_id,task_id,attempt_id,stage,step,action,started_at,result,details)"
                 " VALUES(?,?,?,?,?,?,?,?,?)",
                 (run_id, task_id, attempt_id, stage, step, action, now(), "running",
                  json.dumps(details, ensure_ascii=False)),
-            ).lastrowid
+            )
+            return int(cur.lastrowid or 0)
 
     def finish_action(self, action_id, elapsed_ms, result, details) -> None:
         with self.connect() as db:
@@ -576,7 +577,9 @@ class TaskStore:
                 db.execute("UPDATE runs SET material_version_id=?,material_batch_id=?,material_version=?,material_snapshot=? WHERE id=?",
                            (material["id"], material["batch_id"], material["version"], material["snapshot_id"], run_id))
             self._capture_run_members(db, run_id, task_ids, material, project_id=project_id)
-        return self.get_run(run_id)
+        created = self.get_run(run_id)
+        assert created is not None
+        return created
 
     @staticmethod
     def _capture_run_members(db, run_id: str, task_ids: list[str], material: dict | None,
@@ -860,7 +863,7 @@ class TaskStore:
                     SELECT 1 FROM capture_run_results c WHERE c.run_id=r.id AND c.project_id=?)
                     ORDER BY r.created_at DESC,r.rowid DESC LIMIT ?""",
                                   (project_id, project_id, max(1, int(limit)))).fetchall()
-        return [self._run_dict(row) for row in rows]
+        return [item for row in rows if (item := self._run_dict(row)) is not None]
 
     def begin_publish(self, task_id: str, output_root: Path, staging: Path, destination: Path,
                       backup: Path, had_previous: bool, *, run_id: str = "") -> None:
