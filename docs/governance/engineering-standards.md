@@ -55,6 +55,7 @@
 
 - **CI 门禁编排**：[source-checks.yml](../../.github/workflows/source-checks.yml)（React 构建/单测/OpenAPI 类型漂移、Ruff、Pyright、Node `.mjs` 契约、Pytest `unit/integration/contract/perf`、Playwright 真实前后端读写冒烟、`windows-contract`、`hub-updater`）与 [ci.yml](../../.github/workflows/ci.yml)（PR 自动触发与 `audit_sensitive.py`）。
 - **变更影响分流**：[change_plan.py](../../deploy/tools/change_plan.py)（`risk` 与 PR 检查域解耦；仅在未知路径或 `force_full` 时全量执行）。
+- **测试影响分析（TIA）**：`change_plan.py` 输出 `backend_tests`。仅当变更全部为 Python 业务/测试源码（不含 `conftest.py`、删除与重命名）时为 `selective`，PR 用 [testmon-baseline.yml](../../.github/workflows/testmon-baseline.yml) 在 main 上沉淀的 pytest-testmon 依赖数据只跑受影响用例；依赖锁、JSON schema、前端产物、`deploy/` 脚本等非 Python 依赖一律 `full`。基线缺失或基线之后出现白名单外变更时自动回退全量。main 上每次合并由 `testmon-baseline` 异步执行一次后端全量回归，作为该提交的后端完整验证。
 - **Python 静态检查**：Ruff 规则见 [app/pyproject.toml](../../app/pyproject.toml)；Pyright 增量覆盖名单见 [app/pyrightconfig.json](../../app/pyrightconfig.json)（按高变更频次与接口边界渐进扩充）。
 - **前端静态检查**：TypeScript 严格模式见 [tsconfig.app.json](../../app/web-react/tsconfig.app.json)，最小高信噪比 ESLint 见 [eslint.config.mjs](../../app/web-react/eslint.config.mjs)，设计系统门禁见 `npm run lint:design`。
 - **本地增量验证**：后端 `pytest --testmon`（pytest-testmon 依赖追踪，只跑受影响用例）与 `pytest -n auto`（pytest-xdist 并行全量）；前端 `npm run test:changed`（Vitest `--changed origin/main`）与 ESLint `--cache`。依赖声明见 [app/pyproject.toml](../../app/pyproject.toml) 与 [package.json](../../app/web-react/package.json)。

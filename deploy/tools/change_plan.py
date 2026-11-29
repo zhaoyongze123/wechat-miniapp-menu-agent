@@ -53,6 +53,10 @@ HUB_ONLY_FILES = {
 }
 DOCS = {"AGENTS.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE"}
 STABLE_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+\Z")
+# pytest-testmon 只追踪 Python 代码依赖：仅当变更全部落在下列范围时 PR 才允许按影响选测，
+# 其余（依赖锁、JSON schema、提交的前端产物、deploy 脚本、conftest、删除文件等）一律全量。
+SELECTIVE_PY_PREFIXES = ("app/menu_capture/", "app/scripts/", "app/tests/")
+SELECTIVE_OTHER_PREFIXES = ("app/web-react/",)
 
 
 def is_doc(path: str) -> bool:
@@ -76,6 +80,19 @@ def is_test(path: str) -> bool:
     )
 
 
+def _selective_safe(path: str) -> bool:
+    """该路径变更能否完全由 testmon 的 Python 依赖指纹覆盖。"""
+    if is_doc(path) or path.startswith(SELECTIVE_OTHER_PREFIXES):
+        return True
+    if path.startswith("app/tests/") and path.endswith(".mjs"):
+        return True
+    return (
+        path.startswith(SELECTIVE_PY_PREFIXES)
+        and path.endswith(".py")
+        and Path(path).name != "conftest.py"
+    )
+
+
 def _component_impact(path: str) -> tuple[bool, bool]:
     """返回 (affects_windows, affects_hub)；未归类的运行时路径保守返回 (True, True)。"""
     if path.startswith(WORKER_ONLY_PREFIXES) or path in WORKER_ONLY_FILES:
@@ -85,7 +102,9 @@ def _component_impact(path: str) -> tuple[bool, bool]:
     return True, True
 
 
-def classify(files: list[str], *, force_full: bool = False, uncertain: bool = False) -> dict:
+def classify(
+    files: list[str], *, force_full: bool = False, uncertain: bool = False, deleted: tuple[str, ...] = (),
+) -> dict:
     plan = dict.fromkeys(FLAGS, False)
     risk = 0
     release_needed = uncertain
@@ -167,6 +186,7 @@ def classify(files: list[str], *, force_full: bool = False, uncertain: bool = Fa
         reasons.append("no runtime changes; no software release")
     if not reasons:
         reasons.append("reviewed impact rules; unrelated historical upgrade checks omitted")
+    selective = not (full_blast or force_full or deleted) and all(_selective_safe(p) for p in files)
     if build_windows and build_hub:
         components = "both"
     elif build_windows:
@@ -184,6 +204,7 @@ def classify(files: list[str], *, force_full: bool = False, uncertain: bool = Fa
         "build_windows": build_windows,
         "build_hub": build_hub,
         "components": components,
+        "backend_tests": "selective" if selective else "full",
         "reasons": reasons,
     }
 
@@ -219,11 +240,25 @@ def plan_for(mode: str, version: str = "", *, force_full: bool = False) -> dict:
         # Disable rename detection so both old and new paths participate; NUL handles filenames.
         raw = command("git", "diff", "--no-renames", "--name-only", "-z", base, head)
         files = [os.fsdecode(p) for p in raw.split(b"\0") if p]
-        result = classify(files, force_full=force_full)
+        raw_deleted = command("git", "diff", "--no-renames", "--name-only", "--diff-filter=D", "-z", base, head)
+        deleted = tuple(os.fsdecode(p) for p in raw_deleted.split(b"\0") if p)
+        result = classify(files, force_full=force_full, deleted=deleted)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as exc:
         result = classify([], force_full=force_full, uncertain=True)
         result["reasons"].append(type(exc).__name__)
     return {**result, "base_ref": base, "head": head, "files": files}
+
+
+def selective_since(base: str, head: str = "HEAD") -> bool:
+    """testmon 基线 commit 到当前 HEAD 的全部变更是否仍可按 Python 依赖选测；任何异常视为不可。"""
+    try:
+        names = command("git", "diff", "--no-renames", "--name-only", "-z", base, head)
+        removed = command("git", "diff", "--no-renames", "--name-only", "--diff-filter=D", "-z", base, head)
+    except (OSError, subprocess.CalledProcessError):
+        return False
+    files = [os.fsdecode(p) for p in names.split(b"\0") if p]
+    deleted = tuple(os.fsdecode(p) for p in removed.split(b"\0") if p)
+    return classify(files, deleted=deleted)["backend_tests"] == "selective"
 
 
 def emit(plan: dict) -> None:
@@ -234,13 +269,13 @@ def emit(plan: dict) -> None:
             for key, val in plan.items():
                 if isinstance(val, bool):
                     stream.write(f"{key}={str(val).lower()}\n")
-                elif key in {"base_ref", "head", "risk", "components"}:
+                elif key in {"base_ref", "head", "risk", "components", "backend_tests"}:
                     stream.write(f"{key}={val}\n")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with Path(summary).open("a", encoding="utf-8") as stream:
             stream.write("### Change plan\n\n")
-            for key in ("base_ref", "head", "risk", "components", "build_windows", "build_hub", *FLAGS, "docs_only", "release_needed", "build"):
+            for key in ("base_ref", "head", "risk", "components", "backend_tests", "build_windows", "build_hub", *FLAGS, "docs_only", "release_needed", "build"):
                 stream.write(f"- {key}: {plan[key]}\n")
             stream.write(f"- changed paths: {len(plan['files'])}\n")
             stream.writelines(f"- {reason}\n" for reason in plan["reasons"])
@@ -248,10 +283,15 @@ def emit(plan: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("pr", "release"), required=True)
+    parser.add_argument("--mode", choices=("pr", "release"))
+    parser.add_argument("--selective-since", metavar="SHA", help="退出码 0 表示自该基线起的变更可按 testmon 选测")
     parser.add_argument("--version", default="")
     parser.add_argument("--force-full", action="store_true")
     args = parser.parse_args()
+    if args.selective_since:
+        raise SystemExit(0 if selective_since(args.selective_since) else 1)
+    if not args.mode:
+        parser.error("--mode is required")
     emit(plan_for(args.mode, args.version, force_full=args.force_full))
 
 
