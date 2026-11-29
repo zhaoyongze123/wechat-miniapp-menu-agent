@@ -114,6 +114,33 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(all(fail[f] for f in cp.FLAGS))
         self.assertFalse(cp.classify([])["build"])
 
+    def test_backend_test_selection_fails_closed(self):
+        # 纯 Python 业务/测试改动可按 testmon 影响选测；混入前端源码、Node 测试与文档不影响判定。
+        for files in (
+            ["app/menu_capture/storage/store.py", "app/tests/unit/test_delivery.py"],
+            ["app/scripts/export_openapi.py", "docs/a.md", "app/web-react/src/App.tsx"],
+            ["app/tests/test_action_contract.mjs"],
+        ):
+            with self.subTest(selective=files):
+                self.assertEqual(cp.classify(files)["backend_tests"], "selective")
+        # 非 Python 依赖、conftest、删除文件、未知路径、强制全量与基线不确定一律全量。
+        for files in (
+            ["app/uv.lock"],
+            ["app/pyproject.toml"],
+            ["app/ui_tars/action-schema.json"],
+            ["app/web/react/index.html"],
+            ["app/menu_capture/vision/templates/close.png"],
+            ["deploy/tools/workspace_audit.py"],
+            ["app/tests/conftest.py"],
+            [".github/workflows/ci.yml"],
+        ):
+            with self.subTest(full=files):
+                self.assertEqual(cp.classify(files)["backend_tests"], "full")
+        store = ["app/menu_capture/storage/store.py"]
+        self.assertEqual(cp.classify(store, force_full=True)["backend_tests"], "full")
+        self.assertEqual(cp.classify(store, deleted=tuple(store))["backend_tests"], "full")
+        self.assertEqual(cp.classify([], uncertain=True)["backend_tests"], "full")
+
     def test_stable_baseline_rejects_preview_and_draft(self):
         with self.assertRaises(ValueError):
             cp.stable_baseline("1.2.0-rc.1")
@@ -167,6 +194,12 @@ class PolicyTests(unittest.TestCase):
             self.assertIn("app/menu_capture/storage/store.py", p["files"])
             self.assertIn("docs/store.md", p["files"])
             self.assertEqual(p["risk"], "L3")
+            # 重命名的旧路径属于删除，testmon 无法可靠覆盖，必须全量。
+            self.assertEqual(p["backend_tests"], "full")
+            with patch.object(cp, "command", side_effect=command):
+                self.assertFalse(cp.selective_since(base))
+                self.assertTrue(cp.selective_since("HEAD~1"))
+                self.assertFalse(cp.selective_since("0" * 40))
 
 
 if __name__ == "__main__":

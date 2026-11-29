@@ -1,0 +1,42 @@
+# 合并到 main 后异步执行一次后端全量回归，并沉淀 pytest-testmon 依赖数据，
+# 供后续 PR 按影响选测；不构建安装包或镜像，不在任何 PR 的关键路径上。
+name: Testmon baseline
+on:
+  push:
+    branches: [main]
+    # Python 测试可能读取的全部源码范围；与 deploy/tools/ci_proof.py 的基线路径保持一致。
+    paths:
+      - 'app/**'
+      - 'deploy/tools/**'
+      - 'deploy/windows/**'
+      - '.github/workflows/testmon-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testmon-baseline
+  cancel-in-progress: true
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.3'
+          enable-cache: true
+          cache-dependency-glob: 'app/uv.lock'
+      - name: 后端全量回归并收集 testmon 依赖数据
+        working-directory: app
+        run: |
+          set -eo pipefail
+          uv sync --frozen --python 3.12
+          uv run --frozen pytest -q -n auto --testmon-noselect tests/unit tests/integration tests/contract tests/perf \
+            | tee "$RUNNER_TEMP/pytest.log"
+          echo "- testmon baseline: $(tail -n 1 "$RUNNER_TEMP/pytest.log")" >> "$GITHUB_STEP_SUMMARY"
+      - name: 保存 testmon 基线
+        uses: actions/cache/save@v4
+        with:
+          path: app/.testmondata
+          key: testmon-v1-${{ hashFiles('app/uv.lock', 'app/pyproject.toml') }}-${{ github.sha }}

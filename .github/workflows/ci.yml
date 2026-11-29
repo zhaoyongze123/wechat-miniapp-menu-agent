@@ -32,6 +32,7 @@ jobs:
       hub_regression: ${{ steps.detect.outputs.hub_regression }}
       release_needed: ${{ steps.detect.outputs.release_needed }}
       build: ${{ steps.detect.outputs.build }}
+      backend_tests: ${{ steps.detect.outputs.backend_tests }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,6 +56,7 @@ jobs:
       frontend: ${{ needs.changes.outputs.frontend == 'true' }}
       static_frontend: ${{ needs.changes.outputs.frontend == 'true' }}
       backend: ${{ needs.changes.outputs.backend == 'true' }}
+      backend_tests: ${{ needs.changes.outputs.backend_tests }}
       windows_contract: ${{ needs.changes.outputs.packaging == 'true' }}
       hub_updater: ${{ needs.changes.outputs.hub_deploy == 'true' }}
   ci-gate:

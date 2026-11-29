@@ -12,6 +12,10 @@ on:
       backend:
         type: boolean
         default: false
+      # full：xdist 并行全量；selective：基于 main 基线 testmon 数据只跑受影响用例（由 change_plan 白名单判定）。
+      backend_tests:
+        type: string
+        default: full
       windows_contract:
         type: boolean
         default: false
@@ -104,9 +108,21 @@ jobs:
       - name: Node 动作契约与 Prompt 分层测试（65 用例）
         working-directory: app
         run: node --test tests/test_*.mjs
-      - name: 全量通用测试（unit / integration / contract / perf 回归门禁）
+      - name: 恢复 main 基线 testmon 依赖数据（仅按影响选测时）
+        id: testmon
+        if: ${{ inputs.backend_tests == 'selective' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.testmondata
+          key: testmon-v1-${{ hashFiles('app/uv.lock', 'app/pyproject.toml') }}-${{ github.sha }}
+          restore-keys: |
+            testmon-v1-${{ hashFiles('app/uv.lock', 'app/pyproject.toml') }}-
+      - name: 通用测试（unit / integration / contract / perf 回归门禁）
         working-directory: app
+        env:
+          TESTMON_KEY: ${{ steps.testmon.outputs.cache-matched-key }}
         run: |
+          set -eo pipefail
           uv sync --frozen --python 3.12
           uv run --frozen python -m scripts.export_openapi "$RUNNER_TEMP/openapi.json"
           if ! diff -u openapi.json "$RUNNER_TEMP/openapi.json"; then
@@ -114,8 +130,23 @@ jobs:
             exit 1
           fi
           # 不再手工维护文件名清单：新增测试随目录自动纳入门禁；tests/perf 锁定 SQL 次数与索引回归。
-          # pytest-xdist 按 CPU 并行，用例集合与串行完全一致。
-          uv run --frozen pytest -q -n auto tests/unit tests/integration tests/contract tests/perf
+          # pytest-xdist 按 CPU 并行，用例集合与串行完全一致；基线缺失时自动回退全量。
+          args=()
+          mode=full
+          if [[ -n "$TESTMON_KEY" ]]; then
+            # 基线可能早于 merge-base（如最近一次 main 基线失败），复核基线到 HEAD 的累计变更仍在白名单内。
+            base="${TESTMON_KEY##*-}"
+            if git fetch -q --no-tags --depth=1 origin "$base" \
+              && python3 ../deploy/tools/change_plan.py --selective-since "$base"; then
+              args=(--testmon-nocollect)
+              mode="selective（基线 $base）"
+            else
+              mode="full（基线 $base 之后存在 testmon 无法覆盖的变更）"
+            fi
+          fi
+          uv run --frozen pytest -q -n auto "${args[@]}" tests/unit tests/integration tests/contract tests/perf \
+            | tee "$RUNNER_TEMP/pytest.log"
+          echo "- backend tests: $mode；$(tail -n 1 "$RUNNER_TEMP/pytest.log")" >> "$GITHUB_STEP_SUMMARY"
 
   e2e-smoke:
     if: ${{ inputs.frontend || inputs.backend }}
