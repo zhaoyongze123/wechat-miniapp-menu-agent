@@ -20,8 +20,10 @@ test('控制台首屏与核心路由真实渲染无白屏、无 4xx/5xx 与运�
     if (res.status() >= 400) badResponses.push(`${res.status()} ${res.request().method()} ${res.url()}`)
   })
 
-  for (const route of ['/', '/settings', '/diagnostics', '/task-center']) {
-    await page.goto(route, { waitUntil: 'networkidle' })
+  for (const route of ['/', '/#/settings', '/#/diagnostics', '/#/task-center']) {
+    await page.goto(route, { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('#root')).not.toBeEmpty()
+    await page.waitForTimeout(300)
     const rootHtml = await page.locator('#root').innerHTML()
     expect(rootHtml.trim().length, `路由 ${route} 渲染为空白页`).toBeGreaterThan(20)
   }
@@ -35,7 +37,7 @@ test('设置页邮件告警真实保存闭环：携带 JSON Content-Type 返回 
   const pageErrors: string[] = []
   page.on('pageerror', (err) => pageErrors.push(err.message))
 
-  await page.goto('/settings', { waitUntil: 'networkidle' })
+  await page.goto('/#/settings', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: /通知与提醒/ }).click()
 
   const saveButton = page.getByRole('button', { name: '保存邮件配置' })

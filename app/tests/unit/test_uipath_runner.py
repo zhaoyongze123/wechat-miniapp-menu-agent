@@ -11,6 +11,17 @@ from types import SimpleNamespace
 
 import pytest
 from PIL import Image, ImageDraw
+import screeninfo
+
+
+@pytest.fixture(autouse=True)
+def _mock_headless_monitors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """无显示器 CI（Linux headless）下屏蔽 screeninfo.get_monitors() 抛出的 ScreenInfoError。"""
+    monkeypatch.setattr(
+        screeninfo,
+        "get_monitors",
+        lambda: [SimpleNamespace(x=0, y=0, width=1920, height=1080, is_primary=True)],
+    )
 
 from menu_capture.core.config import ConfigStore
 from menu_capture.storage.store import TaskStore
