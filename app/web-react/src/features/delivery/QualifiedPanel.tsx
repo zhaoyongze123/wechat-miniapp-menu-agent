@@ -1,5 +1,6 @@
 import { Alert } from '@openai/apps-sdk-ui/components/Alert'
 import { Button } from '@openai/apps-sdk-ui/components/Button'
+import { Input } from '@openai/apps-sdk-ui/components/Input'
 import { Select } from '@openai/apps-sdk-ui/components/Select'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -19,10 +20,11 @@ import { useToast } from '../../components/ToastProvider'
 import { useProject } from '../projects/ProjectProvider'
 import { projectApiPath, projectQueryKey } from '../projects/scope'
 import { fetchTaskArtifacts } from '../worker/api'
+import { REJECTION_REASON_OPTIONS } from '../worker/format'
 import { formatTime } from '../hub/format'
 import { formatBytes } from '../settings/format'
-import { useDeliveryActions, useDeliveryStatus, useDeliveryStores } from './hooks'
-import type { DeliveryState, DeliveryStore } from './types'
+import { useDeliveryActions, useDeliveryStatus, useDeliveryStores, useQualifiedStoreActions } from './hooks'
+import type { DeliveryOrder, DeliverySort, DeliveryState, DeliveryStore } from './types'
 
 const STATE_LABEL: Record<DeliveryState, { label: string; tone: 'success' | 'warning' | 'danger' | 'info' | 'secondary' }> = {
   unconfigured: { label: '未配置', tone: 'warning' },
@@ -61,6 +63,31 @@ function StoreStatus({ store }: { store: DeliveryStore }) {
   )
 }
 
+const SORT_OPTIONS: Array<{ value: DeliverySort; label: string }> = [
+  { value: 'default', label: '默认排序' },
+  { value: 'images', label: '按截图张数' },
+  { value: 'time', label: '按时间' },
+]
+
+function orderOptionsFor(sort: DeliverySort): Array<{ value: DeliveryOrder; label: string }> {
+  if (sort === 'images') {
+    return [
+      { value: 'desc', label: '张数从多到少' },
+      { value: 'asc', label: '张数从少到多' },
+    ]
+  }
+  if (sort === 'time') {
+    return [
+      { value: 'desc', label: '时间从新到旧' },
+      { value: 'asc', label: '时间从旧到新' },
+    ]
+  }
+  return [
+    { value: 'desc', label: '降序' },
+    { value: 'asc', label: '升序' },
+  ]
+}
+
 function QualifiedStoreDrawer({
   store,
   hostPath,
@@ -72,9 +99,25 @@ function QualifiedStoreDrawer({
   onClose: () => void
   projectId: string
 }) {
+  const toast = useToast()
+  const storeActions = useQualifiedStoreActions()
   const [preview, setPreview] = useState<string | null>(null)
-  useEffect(() => setPreview(null), [projectId, store?.task_id])
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [rejectReason, setRejectReason] = useState('blur')
+  const [rejectDetail, setRejectDetail] = useState('')
+  useEffect(() => {
+    setPreview(null)
+    setRejectOpen(false)
+    setRejectReason('blur')
+    setRejectDetail('')
+  }, [projectId, store?.task_id])
   const taskId = store?.task_id ?? ''
+  const busy =
+    storeActions.markReview.isPending
+    || storeActions.reject.isPending
+    || storeActions.returnToMaterials.isPending
+    || storeActions.retry.isPending
+  const needDetail = rejectReason === 'other'
   const artifacts = useQuery({
     queryKey: projectQueryKey(projectId, 'delivery-artifacts', taskId),
     queryFn: ({ signal }) => fetchTaskArtifacts(taskId, signal, projectId),
@@ -86,6 +129,54 @@ function QualifiedStoreDrawer({
     src: projectApiPath(`/api/artifact/${encodeURIComponent(taskId)}/${encodeURIComponent(file)}`, projectId),
     alt: file,
   }))
+  const canMutate = Boolean(store && !store.legacy && taskId)
+
+  const handleMarkReview = () => {
+    if (!taskId) return
+    storeActions.markReview.mutate(taskId, {
+      onSuccess: () => {
+        toast.push('已移入待检查门店', 'info')
+        onClose()
+      },
+      onError: (error) => toast.push(errorMessage(error), 'danger'),
+    })
+  }
+
+  const handleSubmitReject = () => {
+    if (!taskId || (needDetail && !rejectDetail.trim())) return
+    storeActions.reject.mutate(
+      { taskId, reason: rejectReason, detail: rejectDetail.trim() },
+      {
+        onSuccess: () => {
+          toast.push('已标记为不合格，已移出合格清单', 'info')
+          onClose()
+        },
+        onError: (error) => toast.push(errorMessage(error), 'danger'),
+      },
+    )
+  }
+
+  const handleReturnToMaterials = () => {
+    if (!taskId) return
+    storeActions.returnToMaterials.mutate(taskId, {
+      onSuccess: () => {
+        toast.push('已打回素材清洗，请重新选码后发布', 'info')
+        onClose()
+      },
+      onError: (error) => toast.push(errorMessage(error), 'danger'),
+    })
+  }
+
+  const handleRetry = () => {
+    if (!taskId) return
+    storeActions.retry.mutate(taskId, {
+      onSuccess: () => {
+        toast.push('已重新排队等待采集', 'info')
+        onClose()
+      },
+      onError: (error) => toast.push(errorMessage(error), 'danger'),
+    })
+  }
 
   return (
     <>
@@ -94,15 +185,71 @@ function QualifiedStoreDrawer({
         onOpenChange={(open) => { if (!open) onClose() }}
         title={store ? `${store.store_name || store.directory_name} · 合格成品` : ''}
         description="当前有效轮次的完整菜单截图；历史轮次不会混入本目录。"
+        footer={canMutate ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button color="secondary" variant="outline" size="sm" disabled={busy} onClick={handleMarkReview}>
+              移入待检查
+            </Button>
+            <Button
+              color="danger"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => setRejectOpen((open) => !open)}
+            >
+              标记不合格
+            </Button>
+            <Button color="secondary" variant="outline" size="sm" disabled={busy} onClick={handleReturnToMaterials}>
+              打回重选码
+            </Button>
+            <Button color="secondary" variant="outline" size="sm" disabled={busy} onClick={handleRetry}>
+              重新排队
+            </Button>
+          </div>
+        ) : undefined}
       >
         {store ? (
           <div className="space-y-5">
+            {canMutate && rejectOpen ? (
+              <div className="space-y-3 rounded-xl border border-subtle bg-surface-secondary/50 p-3">
+                <p className="text-xs font-medium text-default">标记不合格原因</p>
+                <Select
+                  aria-label="不合格原因"
+                  value={rejectReason}
+                  options={REJECTION_REASON_OPTIONS}
+                  size="sm"
+                  onChange={(option) => setRejectReason(option.value)}
+                />
+                <Input
+                  size="sm"
+                  aria-label="补充说明"
+                  placeholder={needDetail ? '请补充具体原因（必填）' : '补充说明（可选）'}
+                  value={rejectDetail}
+                  maxLength={200}
+                  onChange={(event) => setRejectDetail(event.target.value)}
+                />
+                <div className="flex justify-end gap-2">
+                  <Button color="secondary" variant="ghost" size="sm" onClick={() => setRejectOpen(false)}>
+                    取消
+                  </Button>
+                  <Button
+                    color="danger"
+                    size="sm"
+                    disabled={busy || (needDetail && !rejectDetail.trim())}
+                    onClick={handleSubmitReject}
+                  >
+                    提交不合格
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             <dl className="grid grid-cols-2 gap-4">
               <KeyValuePair label="门店名称">{store.store_name || store.directory_name}</KeyValuePair>
               <KeyValuePair label="批次">{store.batch_name || '历史存量'}</KeyValuePair>
               <KeyValuePair label="目录名">{store.directory_name}</KeyValuePair>
               <KeyValuePair label="截图数量">{`${store.images} 张`}</KeyValuePair>
               <KeyValuePair label="成品大小">{formatBytes(store.bytes)}</KeyValuePair>
+              <KeyValuePair label="更新时间">{(store.updated_at || store.synced_at) ? formatTime(store.updated_at || store.synced_at) : '—'}</KeyValuePair>
               <KeyValuePair label="最近同步">{store.synced_at ? formatTime(store.synced_at) : '尚未同步'}</KeyValuePair>
               <KeyValuePair label="数据来源">{SOURCE_LABEL[store.source] ?? store.source}</KeyValuePair>
               <KeyValuePair label="同步状态"><StoreStatus store={store} /></KeyValuePair>
@@ -170,16 +317,20 @@ export function QualifiedPanel() {
   const [batchId, setBatchId] = useState('all')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<DeliverySort>('default')
+  const [order, setOrder] = useState<DeliveryOrder>('desc')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [selected, setSelected] = useState<DeliveryStore | null>(null)
-  const storesQuery = useDeliveryStores({ page, size: pageSize, q: query, batchId })
+  const storesQuery = useDeliveryStores({ page, size: pageSize, q: query, batchId, sort, order })
   const actions = useDeliveryActions()
 
   useEffect(() => {
     setBatchId('all')
     setSearch('')
     setQuery('')
+    setSort('default')
+    setOrder('desc')
     setPage(1)
     setSelected(null)
   }, [projectId])
@@ -229,6 +380,15 @@ export function QualifiedPanel() {
     { id: 'batch', header: '批次', width: '12rem', cell: (row) => row.batch_name || '历史存量' },
     { id: 'images', header: '截图', width: '6rem', cell: (row) => `${row.images} 张` },
     { id: 'bytes', header: '大小', width: '7rem', cell: (row) => formatBytes(row.bytes) },
+    {
+      id: 'time',
+      header: '时间',
+      width: '10rem',
+      cell: (row) => {
+        const stamp = row.updated_at || row.synced_at
+        return stamp ? formatTime(stamp) : '—'
+      },
+    },
     { id: 'status', header: '同步状态', width: '9rem', cell: (row) => <StoreStatus store={row} /> },
   ]
 
@@ -361,11 +521,13 @@ export function QualifiedPanel() {
         </div>
         <FilterToolbar
           label="合格门店筛选"
-          activeCount={(batchId === 'all' ? 0 : 1) + (query ? 1 : 0)}
+          activeCount={(batchId === 'all' ? 0 : 1) + (query ? 1 : 0) + (sort === 'default' ? 0 : 1)}
           onClear={() => {
             setBatchId('all')
             setSearch('')
             setQuery('')
+            setSort('default')
+            setOrder('desc')
             setPage(1)
           }}
         >
@@ -391,6 +553,29 @@ export function QualifiedPanel() {
               setPage(1)
             }}
           />
+          <div className="w-36">
+            <Select
+              aria-label="合格门店排序方式"
+              value={sort}
+              options={SORT_OPTIONS}
+              onChange={(option) => {
+                setSort(option.value)
+                setPage(1)
+              }}
+            />
+          </div>
+          <div className="w-36">
+            <Select
+              aria-label="合格门店排序方向"
+              value={order}
+              options={orderOptionsFor(sort)}
+              disabled={sort === 'default'}
+              onChange={(option) => {
+                setOrder(option.value)
+                setPage(1)
+              }}
+            />
+          </div>
         </FilterToolbar>
         <AppDataTable
           caption="合格门店成品目录"

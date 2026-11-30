@@ -117,3 +117,14 @@ def test_hub_current_only_store_names_and_rejections_exclude_superseded_tasks(tm
     assert listed["records"][0]["task_id"] == old_tasks[0]["id"]
     assert listed["records"][0]["batch_id"] == "b-current"
     assert listed["records"][0]["batch_name"] == "当前批次"
+
+
+def test_return_blocker_allows_captured_task(tmp_path: Path):
+    app = create_app(tmp_path, role="hub", admin_password="secret")
+    service = RejectionService(app.state.store, app.state.materials, current_only=True)
+    source = _source(tmp_path)
+    app.state.store.scan(source)
+    task = app.state.store.tasks()[0]
+    app.state.store.update(task["id"], status="captured")
+    service.material_return_target = lambda *_a, **_k: ("b-1", {"store_id": "s-1"}, "")  # type: ignore[method-assign]
+    assert service.return_blocker(task["id"], current=True, project_id="proj-1") == ""

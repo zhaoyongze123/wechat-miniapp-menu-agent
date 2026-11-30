@@ -116,10 +116,13 @@ def register(app: FastAPI, ctx: ApiContext) -> None:
             raise ValueError("不合格原因参数无效")
         with control_lock:
             idle()
-            ctx.task_scope(task_id, payload.get("project_id"), write=True)
+            scope = ctx.task_scope(task_id, payload.get("project_id"), write=True)
             if hub:
                 hub.protect_task(task_id)
-            return {"ok": True, "task": rejections.mark_task(task_id, payload["reason"], payload.get("detail", ""))}
+            updated = rejections.mark_task(task_id, payload["reason"], payload.get("detail", ""))
+            if ctx.delivery is not None:
+                ctx.delivery.trigger(scope)
+            return {"ok": True, "task": updated}
 
     @app.post("/api/tasks/{task_id}/rejection/undo")
     def undo_task_rejection(task_id: str, payload: dict | None = None):
@@ -148,6 +151,8 @@ def register(app: FastAPI, ctx: ApiContext) -> None:
             result = rejections.return_to_materials(task_id, project_id=scope)
             if hub:
                 hub.reconcile_assignments()
+            if ctx.delivery is not None:
+                ctx.delivery.trigger(scope)
             return result
 
     @app.get("/api/rejections/tasks/{task_id}/evidence")

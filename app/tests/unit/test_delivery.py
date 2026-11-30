@@ -512,3 +512,24 @@ def test_publish_is_abandoned_when_round_changes_mid_sync(tmp_path, monkeypatch)
     monkeypatch.setattr(service, "_still_current", original)
     service.reconcile()
     assert (target / "page-0001.png").read_bytes() == (output / "page-0001.png").read_bytes()
+
+
+def test_delivery_stores_supports_sort_by_images_and_time(tmp_path):
+    t1 = _task(tmp_path, task_id="t1", batch="b1", store="E1", name="店A", pages=2,
+               updated_at="2026-11-30T10:00:00+00:00")
+    t2 = _task(tmp_path, task_id="t2", batch="b1", store="E2", name="店B", pages=5,
+               updated_at="2026-11-30T08:00:00+00:00")
+    t3 = _task(tmp_path, task_id="t3", batch="b1", store="E3", name="店C", pages=1,
+               updated_at="2026-11-30T12:00:00+00:00")
+    service = _service(tmp_path, [t1, t2, t3])
+    service.reconcile()
+
+    by_img_desc = service.stores(sort="images", order="desc", project_id="p-q3")["items"]
+    assert [row["store_name"] for row in by_img_desc] == ["店B", "店A", "店C"]
+    by_img_asc = service.stores(sort="images", order="asc", project_id="p-q3")["items"]
+    assert [row["store_name"] for row in by_img_asc] == ["店C", "店A", "店B"]
+
+    by_time_desc = service.stores(sort="time", order="desc", project_id="p-q3")["items"]
+    assert [row["store_name"] for row in by_time_desc] == ["店C", "店A", "店B"]
+    by_time_asc = service.stores(sort="time", order="asc", project_id="p-q3")["items"]
+    assert [row["store_name"] for row in by_time_asc] == ["店B", "店A", "店C"]

@@ -105,4 +105,27 @@ describe('ManualPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '辅助设置' }))
     expect(screen.getByText('测试提示音区')).toBeInTheDocument()
   })
+
+  it('置顶小窗模式使用文档流内下拉列表选择不合格原因并可正常提交', () => {
+    const onReject = vi.fn()
+    render(
+      <ManualPanel
+        manual={makeManual()}
+        busy={false}
+        error=""
+        inPopup
+        onCapture={vi.fn()}
+        onReject={onReject}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /标记不合格/ }))
+    fireEvent.click(screen.getByRole('combobox', { name: '不合格原因' }))
+    const listbox = screen.getByRole('listbox', { name: '不合格原因选项' })
+    expect(listbox).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: '非点餐码' }))
+    expect(screen.queryByRole('listbox', { name: '不合格原因选项' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '提交不合格' }))
+    expect(onReject).toHaveBeenCalledWith('not_ordering', '')
+  })
 })
