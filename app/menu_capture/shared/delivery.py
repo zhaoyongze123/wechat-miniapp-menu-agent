@@ -391,6 +391,7 @@ class DeliveryService:
     # ---------- 查询 ----------
 
     def stores(self, *, page: int = 1, size: int = 50, query: str = "", batch_id: str = "all",
+               sort: str = "default", order: str = "desc",
                project_id: str | None = None) -> dict:
         if project_id:
             self._project(project_id)
@@ -407,6 +408,20 @@ class DeliveryService:
                 f'{row["store_name"]} {row["batch_name"]} {row["directory_name"]}'.casefold()))
             and (batch_id == "all" or row["batch_id"] == batch_id)
         ]
+        reverse = order != "asc"
+        if sort == "images":
+            rows.sort(
+                key=lambda row: (int(row.get("images") or 0), str(row.get("store_name") or "")),
+                reverse=reverse,
+            )
+        elif sort == "time":
+            rows.sort(
+                key=lambda row: (
+                    str(row.get("updated_at") or row.get("synced_at") or ""),
+                    str(row.get("store_name") or ""),
+                ),
+                reverse=reverse,
+            )
         total = len(rows)
         start = max(0, (page - 1) * size)
         return {"total": total, "page": page, "size": size, "items": rows[start:start + size],
@@ -1041,6 +1056,7 @@ class DeliveryService:
                 "images": len(stores.get(record["key"], {}).get("files", [])),
                 "bytes": int(stores.get(record["key"], {}).get("bytes") or 0),
                 "synced_at": stores.get(record["key"], {}).get("synced_at", ""),
+                "updated_at": str(record.get("task_updated_at") or ""),
             } for record in desired]
             batch_names = sorted({(record["project_id"], record["project_code"], record["batch_id"], record["batch_name"])
                                   for record in desired})

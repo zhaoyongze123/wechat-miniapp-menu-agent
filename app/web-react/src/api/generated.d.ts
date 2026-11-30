@@ -4364,6 +4364,8 @@ export interface operations {
                 size?: number;
                 q?: string;
                 batch_id?: string;
+                sort?: "default" | "images" | "time";
+                order?: "asc" | "desc";
                 project_id?: string | null;
             };
             header?: never;

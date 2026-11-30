@@ -76,6 +76,10 @@ export type DeliveryStoreStatus = 'ready' | 'pending' | 'failed'
 
 export type DeliverySource = 'shared_results' | 'output' | 'legacy_sources' | 'other'
 
+export type DeliverySort = 'default' | 'images' | 'time'
+
+export type DeliveryOrder = 'asc' | 'desc'
+
 export interface DeliveryStore {
   task_id: string
   batch_id: string
@@ -90,6 +94,7 @@ export interface DeliveryStore {
   images: number
   bytes: number
   synced_at: string
+  updated_at?: string
   source: DeliverySource
   legacy: boolean
 }

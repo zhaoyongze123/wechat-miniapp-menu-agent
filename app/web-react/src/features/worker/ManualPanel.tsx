@@ -7,7 +7,7 @@ import { Input } from '@openai/apps-sdk-ui/components/Input'
 import { Select } from '@openai/apps-sdk-ui/components/Select'
 import { errorMessage } from '../../api/client'
 import { StatusBadge } from '../../components/StatusBadge'
-import { formatStore, manualStageLabel, REJECTION_REASON_OPTIONS } from './format'
+import { formatStore, manualStageLabel, reasonLabel, REJECTION_REASON_OPTIONS } from './format'
 import type { ManualRecognizeStoreNameResponse, ManualState } from './types'
 
 interface ManualPanelProps {
@@ -21,6 +21,8 @@ interface ManualPanelProps {
   onSaveStoreName?: (storeName: string) => Promise<void>
   extraSettings?: ReactNode
   compact?: boolean
+  /** 置顶画中画子窗口中 Radix Portal 挂在主窗口导致下拉不可点，改用文档流内下拉列表。 */
+  inPopup?: boolean
 }
 
 /**
@@ -39,11 +41,13 @@ export function ManualPanel({
   onSaveStoreName,
   extraSettings,
   compact = false,
+  inPopup = false,
 }: ManualPanelProps) {
   const panel = useRef<HTMLElement>(null)
   const [reason, setReason] = useState(manual.reason || 'blur')
   const [detail, setDetail] = useState('')
   const [rejectOpen, setRejectOpen] = useState(false)
+  const [reasonMenuOpen, setReasonMenuOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcutEnabled, setShortcutEnabled] = useState(
     () => window.localStorage.getItem('menu-capture.manual-shortcuts') !== 'off',
@@ -61,6 +65,7 @@ export function ManualPanel({
     activeTaskRef.current = manual.task_id
     setDetail('')
     setRejectOpen(false)
+    setReasonMenuOpen(false)
     setRecognizing(false)
     setSavingName(false)
     setNameFeedback('')
@@ -343,13 +348,61 @@ export function ManualPanel({
           {rejectOpen ? (
             <div className="space-y-2 rounded-lg border border-subtle bg-surface-secondary/50 p-3">
               <div className="space-y-2">
-                <Select
-                  aria-label="不合格原因"
-                  value={reason}
-                  options={REJECTION_REASON_OPTIONS}
-                  size="sm"
-                  onChange={(option) => setReason(option.value)}
-                />
+                {inPopup ? (
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      role="combobox"
+                      aria-label="不合格原因"
+                      aria-expanded={reasonMenuOpen}
+                      className="flex w-full items-center justify-between rounded-lg border border-subtle bg-surface px-2.5 py-1.5 text-left text-xs text-default hover:border-strong"
+                      onClick={() => setReasonMenuOpen((open) => !open)}
+                    >
+                      <span className="truncate">{reasonLabel(reason, '请选择不合格原因')}</span>
+                      <span className="ml-2 shrink-0 text-2xs text-tertiary" aria-hidden="true">
+                        {reasonMenuOpen ? '▲' : '▼'}
+                      </span>
+                    </button>
+                    {reasonMenuOpen ? (
+                      <div
+                        role="listbox"
+                        aria-label="不合格原因选项"
+                        className="max-h-44 overflow-y-auto rounded-lg border border-subtle bg-surface p-1 shadow-sm"
+                      >
+                        {REJECTION_REASON_OPTIONS.map((option) => {
+                          const active = option.value === reason
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              className={`block w-full rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
+                                active
+                                  ? 'bg-surface-secondary font-medium text-default'
+                                  : 'text-secondary hover:bg-surface-secondary/70 hover:text-default'
+                              }`}
+                              onClick={() => {
+                                setReason(option.value)
+                                setReasonMenuOpen(false)
+                              }}
+                            >
+                              {option.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <Select
+                    aria-label="不合格原因"
+                    value={reason}
+                    options={REJECTION_REASON_OPTIONS}
+                    size="sm"
+                    onChange={(option) => setReason(option.value)}
+                  />
+                )}
                 <Input
                   size="sm"
                   aria-label="补充说明"

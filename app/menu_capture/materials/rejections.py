@@ -374,13 +374,13 @@ class RejectionService:
                        project_id: str | None = None) -> str:
         """返回打回素材清洗的阻塞原因，空串表示可打回。
 
-        待检查记录（capture_outcome=review）也允许打回：用户确认无需继续采集时，
-        可直接退回重选二维码。是否属于当前有效任务由调用方传入 current 复用已有查询。
+        待检查记录（capture_outcome=review）与已截图待复核记录（status=captured）也允许打回：
+        复核后确认需退回重选二维码时，可直接退回素材清洗。
         """
         task = self.tasks.get(task_id)
-        if not (task.get("reject_reason") or task.get("status") == "pending"
+        if not (task.get("reject_reason") or task.get("status") in {"pending", "captured"}
                 or capture_outcome(task) == "review"):
-            return "只有不合格、待处理或待检查任务可以打回素材清洗"
+            return "只有不合格、待处理、待检查或已截图待复核任务可以打回素材清洗"
         _, store, reason = self.material_return_target(task, project_id=project_id)
         if store is None:
             return reason

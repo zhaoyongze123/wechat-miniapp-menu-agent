@@ -2,7 +2,7 @@
 
 import { apiFetch } from '../../api/client'
 import { projectApiPath } from '../projects/scope'
-import type { DeliveryStatus, DeliveryStoresResponse } from './types'
+import type { DeliveryOrder, DeliverySort, DeliveryStatus, DeliveryStoresResponse } from './types'
 
 export function fetchDeliveryStatus(signal?: AbortSignal, projectId?: string): Promise<DeliveryStatus> {
   const path = '/api/delivery/status'
@@ -10,7 +10,7 @@ export function fetchDeliveryStatus(signal?: AbortSignal, projectId?: string): P
 }
 
 export function fetchDeliveryStores(
-  params: { page: number; size: number; q: string; batchId: string },
+  params: { page: number; size: number; q: string; batchId: string; sort?: DeliverySort; order?: DeliveryOrder },
   signal?: AbortSignal,
   projectId?: string,
 ): Promise<DeliveryStoresResponse> {
@@ -19,9 +19,19 @@ export function fetchDeliveryStores(
     size: String(params.size),
     q: params.q.trim(),
     batch_id: params.batchId,
+    sort: params.sort ?? 'default',
+    order: params.order ?? 'desc',
   })
   const path = `/api/delivery/stores?${search.toString()}`
   return apiFetch<DeliveryStoresResponse>(projectId ? projectApiPath(path, projectId) : path, { signal })
+}
+
+export function markTaskReview(taskId: string, projectId?: string): Promise<{ ok: boolean }> {
+  const path = `/api/tasks/${encodeURIComponent(taskId)}/mark-review`
+  return apiFetch<{ ok: boolean }>(projectId ? projectApiPath(path, projectId) : path, {
+    method: 'POST',
+    json: projectId ? { project_id: projectId } : {},
+  })
 }
 
 export function triggerDeliverySync(projectId?: string): Promise<DeliveryStatus> {

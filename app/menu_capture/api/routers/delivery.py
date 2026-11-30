@@ -1,7 +1,7 @@
 """合格成品目录域：Hub 把当前有效合格门店实时同步到宿主机交付目录。"""
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 
@@ -39,6 +39,8 @@ def register(app: FastAPI, ctx: ApiContext) -> None:
         size: Annotated[int, Query(ge=1, le=200)] = 50,
         q: str = "",
         batch_id: str = "all",
+        sort: Literal["default", "images", "time"] = "default",
+        order: Literal["asc", "desc"] = "desc",
         project_id: str | None = None,
     ):
         service = require()
@@ -47,7 +49,7 @@ def register(app: FastAPI, ctx: ApiContext) -> None:
             if batch_id not in {"", "all"}:
                 ctx.batch_scope(batch_id, scope)
             return service.stores(page=page, size=size, query=q, batch_id=batch_id,
-                                  project_id=scope)
+                                  sort=sort, order=order, project_id=scope)
         except ValueError as exc:
             raise HTTPException(404, str(exc)) from None
 

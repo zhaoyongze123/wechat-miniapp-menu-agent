@@ -163,6 +163,7 @@ export function RemoteControlPage() {
           key={manual.task_id}
           manual={manual}
           compact
+          inPopup={Boolean(pinned)}
           busy={!connected || command.isPending || Boolean(manual.decision) || !manual.wait_id}
           error={command.error ? errorMessage(command.error) : ''}
           onCapture={() => command.mutate({ kind: 'capture' })}

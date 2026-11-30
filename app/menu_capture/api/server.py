@@ -2741,7 +2741,7 @@ def create_app(root: Path = ROOT, desktop=None, *, role: str = "standalone",
             payload = payload or {}
             if set(payload) - {"project_id"}:
                 raise ValueError("重试参数无效")
-            task_scope(task_id, payload.get("project_id"), write=True)
+            scope = task_scope(task_id, payload.get("project_id"), write=True)
             if hub:
                 hub.protect_task(task_id)
             task = store.get(task_id)
@@ -2751,6 +2751,8 @@ def create_app(root: Path = ROOT, desktop=None, *, role: str = "standalone",
                 raise ValueError("此任务还没有可重试或重新采集的结果")
             # 重试开始不等于问题已经解决；不合格记录保留到新一轮成功采集。
             store.update(task_id, status="pending", stage="queued", message="已重新排队；旧输出保留")
+            if delivery is not None:
+                delivery.trigger(scope)
             return {"ok": True}
 
     @app.post("/api/tasks/{task_id}/mark-review")
@@ -2761,7 +2763,7 @@ def create_app(root: Path = ROOT, desktop=None, *, role: str = "standalone",
             payload = payload or {}
             if set(payload) - {"project_id"}:
                 raise ValueError("待检查参数无效")
-            task_scope(task_id, payload.get("project_id"), write=True)
+            scope = task_scope(task_id, payload.get("project_id"), write=True)
             if hub:
                 hub.protect_task(task_id)
             task = store.get(task_id)
@@ -2772,6 +2774,8 @@ def create_app(root: Path = ROOT, desktop=None, *, role: str = "standalone",
             if task["status"] not in {"captured", "needs_retry", "error", "blocked"}:
                 raise ValueError("该门店还没有采集结果，不能改为待检查")
             store.update(task_id, status="needs_review")
+            if delivery is not None:
+                delivery.trigger(scope)
             return {"ok": True, "task": store.get(task_id)}
 
     @app.post("/api/reveal")
