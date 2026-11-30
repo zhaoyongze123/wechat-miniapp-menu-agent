@@ -177,7 +177,6 @@ def _declare() -> None:
 
 _declare()
 
-_PROCESS_NAMES: dict[int, str] = {}
 _MODIFIERS = {"ctrl": 0x11, "control": 0x11, "cmd": 0x11, "command": 0x11, "alt": 0x12, "shift": 0x10}
 _KEYS = {
     "enter": 0x0D, "return": 0x0D, "esc": 0x1B, "escape": 0x1B, "tab": 0x09, "space": 0x20,
@@ -202,8 +201,6 @@ def _enable_dpi_awareness() -> None:
 
 
 def _process_name(pid: int) -> str:
-    if pid in _PROCESS_NAMES:
-        return _PROCESS_NAMES[pid]
     name = ""
     handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if handle:
@@ -214,7 +211,6 @@ def _process_name(pid: int) -> str:
                 name = Path(buffer.value).name
         finally:
             kernel32.CloseHandle(handle)
-    _PROCESS_NAMES[pid] = name
     return name
 
 
@@ -299,12 +295,17 @@ def _ensure_hit_target(hwnd, x: float, y: float) -> None:
 
 def _windows() -> list[dict]:
     items: list[dict] = []
+    process_names: dict[int, str] = {}
     proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
     def collect(hwnd, _):
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        app = _process_name(pid.value)
+        pid_value = pid.value
+        app = process_names.get(pid_value)
+        if app is None:
+            app = _process_name(pid_value)
+            process_names[pid_value] = app
         if not app:
             return True
         length = user32.GetWindowTextLengthW(hwnd)
