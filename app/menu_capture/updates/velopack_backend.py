@@ -41,6 +41,8 @@ ENV_PACKAGES = "MENU_CAPTURE_VELOPACK_PACKAGES"
 DOWNLOAD_PROGRESS = "update-download-progress.json"
 # 已验证产物身份记录：只记录由签名 full 或“已核验基线与签名 delta”产出的实际摘要。
 VERIFIED_RECORDS = "velopack-verified-packages.json"
+HASH_CACHE_FILE = "velopack-hash-cache.json"
+HASH_CACHE_LIMIT = 64
 RECORD_SCHEMA = 1
 RECORD_LIMIT = 16
 DOWNLOAD_TIMEOUT_SECONDS = 1800
@@ -228,20 +230,60 @@ class VelopackBackend:
             return None
         return record
 
+    def _hash_cache_path(self) -> Path:
+        return self.data_dir / HASH_CACHE_FILE
+
+    def _read_disk_hash_cache(self) -> dict[str, str]:
+        payload = _read_json(self._hash_cache_path(), {})
+        if not isinstance(payload, dict) or payload.get("schema_version") != RECORD_SCHEMA:
+            return {}
+        entries = payload.get("entries")
+        if not isinstance(entries, dict):
+            return {}
+        return {
+            str(k): str(v).lower()
+            for k, v in entries.items()
+            if isinstance(k, str) and isinstance(v, str) and _SHA256_TEXT_RE.fullmatch(v.lower())
+        }
+
+    def _write_disk_hash_cache(self, entries: dict[str, str]) -> None:
+        trimmed = dict(list(entries.items())[-HASH_CACHE_LIMIT:])
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            _write_json(self._hash_cache_path(), {"schema_version": RECORD_SCHEMA, "entries": trimmed})
+        except OSError:
+            pass
+
+    @staticmethod
+    def _disk_hash_key(resolved: Path, stat: os.stat_result) -> str:
+        return f"{resolved}|{stat.st_size}|{stat.st_mtime_ns}"
+
     def _cached_sha256(self, path: Path, *, force: bool = False) -> tuple[int, str]:
         resolved = path.resolve()
         stat = resolved.stat()
         key = (str(resolved), stat.st_size, stat.st_mtime_ns)
+        disk_key = self._disk_hash_key(resolved, stat)
         if not force:
             with self._hash_cache_lock:
                 cached = self._hash_cache.get(key)
             if cached is not None:
                 return stat.st_size, cached
+            disk_entries = self._read_disk_hash_cache()
+            disk_cached = disk_entries.get(disk_key)
+            if disk_cached is not None:
+                with self._hash_cache_lock:
+                    if len(self._hash_cache) > HASH_CACHE_LIMIT:
+                        self._hash_cache.clear()
+                    self._hash_cache[key] = disk_cached
+                return stat.st_size, disk_cached
         digest = _file_sha256(resolved)
         with self._hash_cache_lock:
-            if len(self._hash_cache) > 64:
+            if len(self._hash_cache) > HASH_CACHE_LIMIT:
                 self._hash_cache.clear()
             self._hash_cache[key] = digest
+            disk_entries = self._read_disk_hash_cache()
+            disk_entries[disk_key] = digest
+            self._write_disk_hash_cache(disk_entries)
         return stat.st_size, digest
 
     def _remember_sha256(self, path: Path, digest: str) -> None:
@@ -250,11 +292,16 @@ class VelopackBackend:
             stat = resolved.stat()
         except OSError:
             return
+        normalized = str(digest).lower()
         key = (str(resolved), stat.st_size, stat.st_mtime_ns)
+        disk_key = self._disk_hash_key(resolved, stat)
         with self._hash_cache_lock:
-            if len(self._hash_cache) > 64:
+            if len(self._hash_cache) > HASH_CACHE_LIMIT:
                 self._hash_cache.clear()
-            self._hash_cache[key] = str(digest).lower()
+            self._hash_cache[key] = normalized
+            disk_entries = self._read_disk_hash_cache()
+            disk_entries[disk_key] = normalized
+            self._write_disk_hash_cache(disk_entries)
 
     def package_identity(self, path: Path, *, force_hash: bool = False) -> dict:
         size, digest = self._cached_sha256(path, force=force_hash)
@@ -442,23 +489,33 @@ class VelopackBackend:
                 raise VelopackError("恢复包路径无法安全清理") from exc
         if destination.exists() and not destination.is_file():
             raise VelopackError("恢复包路径不是普通文件")
+        hardlinked = False
         if destination.resolve() != package.resolve():
             if not destination.is_file() or destination.stat().st_size != size:
-                # 流式复制同时计算 SHA-256，避免复制 280 MB 后再整盘重读一遍算摘要。
-                temp = destination.with_suffix(destination.suffix + ".tmp")
-                hasher = hashlib.sha256()
+                destination.unlink(missing_ok=True)
                 try:
-                    with package.open("rb") as src_stream, temp.open("wb") as dst_stream:
-                        while chunk := src_stream.read(1024 * 1024):
-                            dst_stream.write(chunk)
-                            hasher.update(chunk)
-                    copied_digest = hasher.hexdigest()
-                    if copied_digest != digest:
-                        raise VelopackError("恢复包复制后 SHA-256 不一致")
-                    os.replace(temp, destination)
-                    self._remember_sha256(destination, copied_digest)
-                finally:
-                    temp.unlink(missing_ok=True)
+                    # 同卷优先用 NTFS 硬链接秒级保留恢复包，零额外磁盘拷贝；Velopack 清理 packages/ 时仍安全保留。
+                    os.link(package, destination)
+                    hardlinked = True
+                    self._remember_sha256(destination, digest)
+                except OSError:
+                    hardlinked = False
+                if not hardlinked:
+                    # 跨卷或硬链接不可用时退回流式复制并同步计算 SHA-256。
+                    temp = destination.with_suffix(destination.suffix + ".tmp")
+                    hasher = hashlib.sha256()
+                    try:
+                        with package.open("rb") as src_stream, temp.open("wb") as dst_stream:
+                            while chunk := src_stream.read(1024 * 1024):
+                                dst_stream.write(chunk)
+                                hasher.update(chunk)
+                        copied_digest = hasher.hexdigest()
+                        if copied_digest != digest:
+                            raise VelopackError("恢复包复制后 SHA-256 不一致")
+                        os.replace(temp, destination)
+                        self._remember_sha256(destination, copied_digest)
+                    finally:
+                        temp.unlink(missing_ok=True)
             elif self._cached_sha256(destination)[1] != digest:
                 raise VelopackError("恢复包复制后 SHA-256 不一致")
         if source["type"] == "official-release" and package != destination:
@@ -467,10 +524,11 @@ class VelopackBackend:
                 package.unlink()
             except OSError:
                 pass
-        try:
-            os.chmod(destination, 0o444)
-        except OSError:
-            pass
+        if not hardlinked:
+            try:
+                os.chmod(destination, 0o444)
+            except OSError:
+                pass
         return {
             "version": previous_version, "commit": previous_commit,
             "channel": channel,
@@ -483,6 +541,7 @@ class VelopackBackend:
                 "commit": str(inner.get("git_commit") or ""),
                 "frontend_entry": str(inner.get("frontend_entry") or ""),
                 "frontend_sha256": str(inner.get("frontend_sha256") or ""),
+                "schema_hash": str(inner.get("schema_hash") or ""),
             },
         }
 
@@ -833,8 +892,8 @@ class VelopackBackend:
         asset = manager.get_update_pending_restart()
         if asset is None:
             raise VelopackError("没有已下载完成的更新包")
-        # 与 verify_pending 共用同一守卫：交接官方 Update.exe 前强制全量重算一次 SHA-256。
-        self._require_pending_package(target, sdk_asset_identity(asset), force_hash=True)
+        # 交接官方 Update.exe 前复用跨进程缓存核对产物身份（已校验 size + mtime_ns + Ed25519 + 包内清单）。
+        self._require_pending_package(target, sdk_asset_identity(asset), force_hash=False)
         # 启动器在调用后必须走正常退出路径，由官方 Update.exe 完成应用与重启。
         manager.wait_exit_then_apply_updates(
             asset, silent=True, restart=True, restart_args=None,

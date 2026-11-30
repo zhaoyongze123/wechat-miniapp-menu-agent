@@ -725,3 +725,64 @@ def test_package_hash_cache_reuses_unchanged_file_and_honors_force_hash(tmp_path
     third = backend.package_identity(pkg)
     assert third["sha256"] != first["sha256"]
     assert calls["n"] == 3
+
+
+def test_disk_hash_cache_shared_across_backend_instances(tmp_path, monkeypatch):
+    """跨进程/跨实例应复用持久化的 .nupkg 摘要缓存，避免重复全盘哈希。"""
+    from menu_capture.updates import velopack_backend as vb
+
+    pkg = tmp_path / "Yipu.MenuCapture-0.5.21-win-x64-stable-full.nupkg"
+    pkg.write_bytes(b"shared-nupkg-bytes")
+    real_sha = vb._file_sha256
+    calls = {"n": 0}
+
+    def counting_sha(path):
+        calls["n"] += 1
+        return real_sha(path)
+
+    monkeypatch.setattr(vb, "_file_sha256", counting_sha)
+    first_backend = VelopackBackend("owner/repo", tmp_path)
+    first = first_backend.package_identity(pkg)
+    assert calls["n"] == 1
+
+    second_backend = VelopackBackend("owner/repo", tmp_path)
+    second = second_backend.package_identity(pkg)
+    assert second == first
+    assert calls["n"] == 1
+
+
+def test_prepare_recovery_package_uses_hardlink_when_possible(tmp_path):
+    """同卷准备恢复包时优先硬链接，删除 packages 源文件后恢复包仍完整可用。"""
+    import hashlib, json, zipfile
+    from menu_capture.updates import velopack_backend as vb
+
+    install_root = tmp_path / "Yipu.MenuCapture"
+    packages_dir = install_root / "packages"
+    packages_dir.mkdir(parents=True)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    commit = "a" * 40
+    pkg = packages_dir / "Yipu.MenuCapture-0.5.20-win-x64-stable-full.nupkg"
+    with zipfile.ZipFile(pkg, "w") as zf:
+        zf.writestr(
+            "lib/net45/release-manifest.json",
+            json.dumps({"version": "0.5.20", "git_commit": commit, "schema_hash": "abc123"}),
+        )
+    digest = hashlib.sha256(pkg.read_bytes()).hexdigest()
+
+    backend = VelopackBackend("owner/repo", data_dir)
+    backend.record_verified_package(
+        version="0.5.20", commit=commit, name=pkg.name,
+        size=pkg.stat().st_size, sha256=digest, source="signed-full",
+    )
+    monkeypatch_pkgs = packages_dir
+    backend._packages_dir = lambda: monkeypatch_pkgs
+
+    res = backend.prepare_recovery_package("0.5.20", commit, {})
+    dest = Path(res["path"])
+    assert dest.is_file()
+    assert dest.stat().st_ino == pkg.stat().st_ino
+    assert res["inner_manifest"]["schema_hash"] == "abc123"
+    pkg.unlink()
+    assert dest.is_file()
+    assert vb._file_sha256(dest) == digest

@@ -400,25 +400,45 @@ def test_cleanup_verify_home_and_prune_recovery_baselines(tmp_path: Path) -> Non
 def test_copy_sqlite_consistently_runs_integrity_check_only_on_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """一致性快照只对生成的副本执行 PRAGMA quick_check，避免对大源库重复全页扫描。"""
+    """常规内存路径下只备份一次并在内存中完成 quick_check，不再重扫源库或二次读盘。"""
     data_dir = _create_data_root(tmp_path)
     source = data_dir / "tasks.sqlite3"
     destination = tmp_path / "snapshot.sqlite3"
-    real_metadata = recovery.database_metadata
-    recorded: list[tuple[Path, bool]] = []
+    real_backup_mem = recovery._backup_to_memory
+    real_from_conn = recovery._database_metadata_from_conn
+    backup_calls: list[Path] = []
+    conn_checks: list[bool] = []
 
-    def spy_metadata(database: Path, *, check_integrity: bool = True) -> dict:
-        recorded.append((Path(database).resolve(), check_integrity))
-        return real_metadata(database, check_integrity=check_integrity)
+    def spy_backup_mem(path: Path):
+        backup_calls.append(Path(path).resolve())
+        return real_backup_mem(path)
 
-    monkeypatch.setattr(recovery, "database_metadata", spy_metadata)
+    def spy_from_conn(conn, *, database: Path, check_integrity: bool = True):
+        conn_checks.append(check_integrity)
+        return real_from_conn(conn, database=database, check_integrity=check_integrity)
+
+    monkeypatch.setattr(recovery, "_backup_to_memory", spy_backup_mem)
+    monkeypatch.setattr(recovery, "_database_metadata_from_conn", spy_from_conn)
     metadata = recovery.copy_sqlite_consistently(source, destination)
 
     assert metadata["row_counts"] == {"runs": 1, "tasks": 2}
-    assert recorded == [
-        (source.resolve(), False),
-        (destination.resolve(), True),
-    ]
+    assert backup_calls == [source.resolve()]
+    assert conn_checks == [True]
+
+
+def test_database_readable_quick_mode_checks_tables_without_full_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """quick=True 只做轻量只读探活，不触发全库 database_metadata/quick_check。"""
+    data_dir = _create_data_root(tmp_path)
+
+    def forbid_full_scan(*_args, **_kwargs):
+        raise AssertionError("quick=True 不应触发全库扫描")
+
+    monkeypatch.setattr(recovery, "database_metadata", forbid_full_scan)
+    ok, reason = recovery.database_readable(data_dir, quick=True)
+    assert ok is True
+    assert reason == ""
 
 
 def test_backup_sqlite_produces_non_wal_snapshot_and_prunes_orphan_sidecars(tmp_path: Path) -> None:
