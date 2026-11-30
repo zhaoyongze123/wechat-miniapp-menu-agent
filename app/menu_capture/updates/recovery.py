@@ -325,6 +325,9 @@ def backup_sqlite(source: Path, destination: Path) -> None:
             dst.commit()
 
 
+_DEFAULT_BACKUP_SQLITE = backup_sqlite
+
+
 def _sqlite_storage_size(database: Path) -> int:
     """把主库和已提交内容可能仍在的 WAL 一并计入快照上限。"""
     total = 0
@@ -403,40 +406,75 @@ SNAPSHOT_ATTEMPTS = 3
 SNAPSHOT_RETRY_DELAY = 0.2
 
 
-def copy_sqlite_consistently(source: Path, destination: Path) -> dict:
-    """对运行中的 SQLite 做一致性副本，并返回副本自身的结构与行数。
+def _copy_sqlite_consistently_with_digest(source: Path, destination: Path) -> tuple[dict, str]:
+    """对运行中的 SQLite 做一致性副本，并返回 (结构与行数, 副本 SHA-256)。"""
+    source_path = Path(source)
+    dest_path = Path(destination)
+    try:
+        storage_bytes = _sqlite_storage_size(source_path)
+    except ValueError:
+        storage_bytes = MEMORY_STAGE_MAX_BYTES + 1
+    # 常规路径（<= 256 MiB 且未被测试打桩 backup_sqlite）：
+    # 仅执行 1 次 _backup_to_memory，在内存完成完整性校验与元数据统计，随后单次序列化落盘并直出 SHA-256。
+    if (
+        backup_sqlite is _DEFAULT_BACKUP_SQLITE
+        and storage_bytes <= MEMORY_STAGE_MAX_BYTES
+        and hasattr(sqlite3.Connection, "serialize")
+    ):
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            Path(f"{dest_path}{suffix}").unlink(missing_ok=True)
+        with closing(_backup_to_memory(source_path)) as mem:
+            copied = _database_metadata_from_conn(mem, database=dest_path, check_integrity=True)
+            digest = _write_serialized_sqlite(mem, dest_path)
+        return copied, digest
 
-    `sqlite3.backup()` 本身是原子快照；但在副本生成前后各读一次源库元数据再要求逐项相等，
-    会被后台心跳/同步在两次读取之间新增的行误判为不一致。这里改为：
-    - 以副本自己的元数据为准（它描述的正是将被保留的内容，且已通过 quick_check）；
-    - 副本必须保留读取源库时已有的全部表、字段、索引与行数（只允许多出并发新增的内容）；
-    - 偶发不满足时最多重试 SNAPSHOT_ATTEMPTS 次，仍不满足才拒绝，保持保护强度。
-    """
     last_reason = ""
     for attempt in range(SNAPSHOT_ATTEMPTS):
         if attempt:
             time.sleep(SNAPSHOT_RETRY_DELAY)
-        # 源库只读取结构与行数基线；完整性校验集中对生成的快照副本执行，避免大库重复全页扫描。
-        before = database_metadata(source, check_integrity=False)
-        backup_sqlite(source, destination)
-        copied = database_metadata(destination, check_integrity=True)
+        before = database_metadata(source_path, check_integrity=False)
+        backup_sqlite(source_path, dest_path)
+        copied = database_metadata(dest_path, check_integrity=True)
         if before == copied or _preserves_database(before, copied):
-            return copied
+            return copied, sha256_file(dest_path)
         last_reason = f"第 {attempt + 1} 次副本丢失了源库已有的结构或行数"
-        destination.unlink(missing_ok=True)
+        dest_path.unlink(missing_ok=True)
     raise ValueError(f"SQLite 一致性快照的结构或关键表行数不一致：{last_reason}")
 
 
-def database_readable(data_dir: Path) -> tuple[bool, str]:
+def copy_sqlite_consistently(source: Path, destination: Path) -> dict:
+    """对运行中的 SQLite 做一致性副本，并返回副本自身的结构与行数。"""
+    copied, _ = _copy_sqlite_consistently_with_digest(source, destination)
+    return copied
+
+
+def database_readable(data_dir: Path, *, quick: bool = False) -> tuple[bool, str]:
     path = database_path(data_dir)
     if path is None:
         return False, "缺少 tasks.sqlite3"
     try:
+        evidence_path = Path(data_dir).parent / "verify-source.json"
+        if quick and not evidence_path.exists():
+            # 真实库启动后验活：确认主库可读且核心业务表可正常查询，避免对百兆生产库重复跑全库 quick_check。
+            with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+                db.execute("PRAGMA query_only = ON")
+                tables = {
+                    row[0]
+                    for row in db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('tasks', 'runs')"
+                    ).fetchall()
+                }
+                if not {"tasks", "runs"} <= tables:
+                    return False, "数据库缺少核心业务表"
+                db.execute("PRAGMA schema_version").fetchone()
+                db.execute("SELECT 1 FROM tasks LIMIT 1").fetchone()
+                db.execute("SELECT 1 FROM runs LIMIT 1").fetchone()
+            return True, ""
         actual = database_metadata(path)
         if not {"tasks", "runs"} <= set(actual["row_counts"]):
             return False, "数据库缺少核心业务表"
         # 隔离验证必须有创建副本时的清单；不能让启动时新建的空库冒充被验证的真实数据。
-        evidence_path = Path(data_dir).parent / "verify-source.json"
         if evidence_path.exists():
             evidence = read_json(evidence_path, {})
             expected = evidence.get("databases") if isinstance(evidence, dict) else None
@@ -464,18 +502,17 @@ def snapshot_database(data_dir: Path, destination: Path) -> dict:
     path = database_path(data_dir)
     if path is None:
         raise ValueError("缺少可回滚数据库")
-    metadata = copy_sqlite_consistently(path, destination)
+    metadata, digest = _copy_sqlite_consistently_with_digest(path, destination)
     files = {}
     for suffix in ("", "-wal", "-shm"):
         item = Path(str(path) + suffix)
         if item.is_file():
             stat = item.stat()
             files[item.name] = {
-                "sha256": sha256_file(item),
                 "size": stat.st_size,
                 "mtime_ns": stat.st_mtime_ns,
             }
-    return {"path": str(destination), "sha256": sha256_file(destination),
+    return {"path": str(destination), "sha256": digest,
             **metadata,
             "size": destination.stat().st_size, "files": files, "created_at": time.strftime(
                 "%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}

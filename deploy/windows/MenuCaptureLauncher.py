@@ -323,7 +323,7 @@ def _start_worker(data_root: Path, token: str, *, home: Path | None = None,
     gate = data_root / "logs" / f"start-{uuid.uuid4().hex}.gate"
     gate.unlink(missing_ok=True)
     version = str(_read_release(current).get("version") or "")
-    command = [str(python), "-X", "utf8", "-E", "-s", "-B", "-m", "menu_capture.api.server"]
+    command = [str(python), "-X", "utf8", "-E", "-s", "-m", "menu_capture.api.server"]
     job = JobObject()
     process = None
     try:
@@ -752,50 +752,68 @@ def _verify_candidate(ctx: Context, journal: dict) -> str:
         _transition(ctx, journal, "recovery_required", error=str(exc),
                     message="安装目录身份与事务目标不一致")
         return "recovery"
-    try:
-        verify_home = _verify_home_path(ctx.data_root, journal["transaction_id"])
-        baseline_snapshot = (journal.get("schema_baseline") or {}).get("snapshot")
-        recovery.prepare_verify_home(
-            ctx.data_root, verify_home,
-            transaction_id=journal["transaction_id"],
-            forbidden_roots=(_install_root(), current, _install_root() / "packages"),
-            baseline_snapshot=baseline_snapshot if isinstance(baseline_snapshot, dict) else None,
-        )
-    except Exception as exc:  # noqa: BLE001
-        _transition(ctx, journal, "recovery_required", error=str(exc),
-                    message="无法生成隔离验证数据副本")
-        return "recovery"
-    verify_worker = None
-    try:
-        verify_worker = _start_worker(ctx.data_root, ctx.token, home=verify_home, verify=True)
-        ok, reason = _wait_worker_health(_port(), journal["target_version"], journal["target_commit"])
-        if not ok:
-            raise RuntimeError(f"隔离副本启动失败：{reason}")
-        readable, reason = recovery.database_readable(verify_home / "data")
-        if not readable:
-            raise RuntimeError(reason)
-        if not recovery.request_verify_exit(
-                _port(), ctx.token, transaction_id=journal["transaction_id"],
-                target_version=journal["target_version"], verify_pid=verify_worker.pid):
-            raise RuntimeError("验证 Worker 未确认受控退出")
-        stopped, reason = _wait_worker_exit(verify_worker)
-        if not stopped:
-            raise RuntimeError(reason)
+    prev_schema = str(((journal.get("recovery_asset") or {}).get("inner_manifest") or {}).get("schema_hash") or "").strip()
+    target_schema = str(recovery.release_manifest(current).get("schema_hash") or "").strip()
+    skip_isolated = bool(
+        prev_schema
+        and target_schema
+        and prev_schema == target_schema
+        and os.environ.get("MENU_CAPTURE_FORCE_ISOLATED_VERIFY") != "1"
+    )
+    verify_home: Path | None = None
+    if skip_isolated:
+        _log(ctx.data_root, "数据库结构哈希未变化，跳过隔离副本双启动验证")
+        ctx.transaction.add_evidence(journal["transaction_id"], owner_token=ctx.owner_token, patch={
+            "verify_copy_ok": True,
+            "verify_copy_skipped": True,
+            "verify_copy_reason": "schema_unchanged",
+            "verify_copy_ok_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+        })
+    else:
+        try:
+            verify_home = _verify_home_path(ctx.data_root, journal["transaction_id"])
+            baseline_snapshot = (journal.get("schema_baseline") or {}).get("snapshot")
+            recovery.prepare_verify_home(
+                ctx.data_root, verify_home,
+                transaction_id=journal["transaction_id"],
+                forbidden_roots=(_install_root(), current, _install_root() / "packages"),
+                baseline_snapshot=baseline_snapshot if isinstance(baseline_snapshot, dict) else None,
+            )
+        except Exception as exc:  # noqa: BLE001
+            _transition(ctx, journal, "recovery_required", error=str(exc),
+                        message="无法生成隔离验证数据副本")
+            return "recovery"
         verify_worker = None
-    except Exception as exc:  # noqa: BLE001
-        if verify_worker is not None:
-            stopped, stop_reason = _stop_worker_before_recovery(
-                ctx, journal, verify_worker, verify=True)
+        try:
+            verify_worker = _start_worker(ctx.data_root, ctx.token, home=verify_home, verify=True)
+            ok, reason = _wait_worker_health(_port(), journal["target_version"], journal["target_commit"])
+            if not ok:
+                raise RuntimeError(f"隔离副本启动失败：{reason}")
+            readable, reason = recovery.database_readable(verify_home / "data")
+            if not readable:
+                raise RuntimeError(reason)
+            if not recovery.request_verify_exit(
+                    _port(), ctx.token, transaction_id=journal["transaction_id"],
+                    target_version=journal["target_version"], verify_pid=verify_worker.pid):
+                raise RuntimeError("验证 Worker 未确认受控退出")
+            stopped, reason = _wait_worker_exit(verify_worker)
             if not stopped:
-                return "recovery"
-        return _rollback_or_recovery(ctx, journal, f"隔离副本验证失败：{exc}")
-    finally:
-        if verify_worker is not None:
-            verify_worker.close()
-    ctx.transaction.add_evidence(journal["transaction_id"], owner_token=ctx.owner_token, patch={
-        "verify_copy_ok": True,
-        "verify_copy_ok_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
-    })
+                raise RuntimeError(reason)
+            verify_worker = None
+        except Exception as exc:  # noqa: BLE001
+            if verify_worker is not None:
+                stopped, stop_reason = _stop_worker_before_recovery(
+                    ctx, journal, verify_worker, verify=True)
+                if not stopped:
+                    return "recovery"
+            return _rollback_or_recovery(ctx, journal, f"隔离副本验证失败：{exc}")
+        finally:
+            if verify_worker is not None:
+                verify_worker.close()
+        ctx.transaction.add_evidence(journal["transaction_id"], owner_token=ctx.owner_token, patch={
+            "verify_copy_ok": True,
+            "verify_copy_ok_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+        })
     journal = ctx.transaction.read()
     try:
         normal = _start_worker(ctx.data_root, ctx.token)
@@ -807,7 +825,7 @@ def _verify_candidate(ctx: Context, journal: dict) -> str:
         if not stopped:
             return "recovery"
         return _rollback_or_recovery(ctx, journal, f"真实数据健康检查失败：{reason}")
-    readable, reason = recovery.database_readable(ctx.data_root / "data")
+    readable, reason = recovery.database_readable(ctx.data_root / "data", quick=True)
     if not readable:
         stopped, _stop_reason = _stop_worker_before_recovery(ctx, journal, normal, verify=False)
         if not stopped:
@@ -822,7 +840,7 @@ def _verify_candidate(ctx: Context, journal: dict) -> str:
             target_version=journal["target_version"]):
         _log(ctx.data_root, "事务已完成，但放行后台业务闸门请求未获确认")
     try:
-        if recovery.cleanup_verify_home(verify_home, data_root=ctx.data_root):
+        if verify_home is not None and recovery.cleanup_verify_home(verify_home, data_root=ctx.data_root):
             _log(ctx.data_root, f"已清理隔离验证目录：{verify_home.name}")
         pruned = recovery.prune_recovery_baselines(ctx.data_root / "data", keep=1)
         if pruned:

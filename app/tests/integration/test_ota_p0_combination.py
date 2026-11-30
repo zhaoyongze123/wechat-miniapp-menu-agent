@@ -297,6 +297,69 @@ def test_p0_1_verify_candidate_end_to_end_with_real_transaction_and_prepare_veri
     assert released_calls == [(row["transaction_id"], "0.4.0")]
 
 
+def test_verify_candidate_skips_isolated_when_schema_hash_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """前后版本 schema_hash 一致时跳过隔离副本双启，直接单次启动真实 Worker 并完成验活。"""
+    launcher = _load_launcher()
+    install_root = tmp_path / "Yipu.MenuCapture"
+    current = install_root / "current"
+    (install_root / "packages").mkdir(parents=True)
+    _write_release_dir(current, version="0.5.21", commit="b" * 40)
+    manifest_path = current / "release-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["schema_hash"] = "same-schema-hash-001"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    data_root = tmp_path / "MenuCapture"
+    data_dir = _create_real_data_root(data_root)
+    tx, row = _create_prepared_tx(data_dir)
+    owner = "launcher-owner-fast"
+    # Inject matching schema_hash into recovery_asset.inner_manifest
+    with tx._lock():
+        cur = tx.read()
+        cur["target_version"] = "0.5.21"
+        cur["recovery_asset"] = {"inner_manifest": {"schema_hash": "same-schema-hash-001"}}
+        tx._write(cur)
+    tx.claim(row["transaction_id"], "prepared", owner_token=owner,
+             pid=os.getpid(), process_started_at=recovery.current_process_created_at(), phase="verifying")
+    for before, after in (("prepared", "stopping"), ("stopping", "applying"), ("applying", "verifying")):
+        tx.transition(row["transaction_id"], before, after, owner_token=owner)
+
+    monkeypatch.setattr(launcher, "_install_root", lambda: install_root)
+    monkeypatch.setattr(launcher, "_current_dir", lambda: current)
+    monkeypatch.delenv("MENU_CAPTURE_FORCE_ISOLATED_VERIFY", raising=False)
+
+    started_homes: list[tuple[Path | None, bool]] = []
+
+    class FakeWorker:
+        def __init__(self, pid: int) -> None:
+            self.pid = pid
+        def poll(self):
+            return None
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(
+        launcher, "_start_worker",
+        lambda _dr, _tok, *, home=None, verify=False, stop_nonce="": (
+            started_homes.append((home, verify)) or FakeWorker(2002)
+        ),
+    )
+    monkeypatch.setattr(launcher, "_wait_worker_health", lambda *_a, **_k: (True, ""))
+    monkeypatch.setattr(recovery, "request_release_business_gate", lambda *_a, **_k: True)
+
+    ctx = launcher.Context(data_root, "tok", backend=SimpleNamespace(), transaction=tx, owner_token=owner)
+    outcome = launcher._verify_candidate(ctx, tx.read())
+    assert outcome == "running"
+    final = tx.read()
+    assert final["status"] == "completed"
+    assert final["evidence"]["verify_copy_ok"] is True
+    assert final["evidence"]["verify_copy_skipped"] is True
+    assert final["evidence"]["verify_copy_reason"] == "schema_unchanged"
+    assert started_homes == [(None, False)]
+
+
 # ---------- P0-3: 恢复包跨渠道（stable->preview / preview->stable / 同渠道） ----------
 
 

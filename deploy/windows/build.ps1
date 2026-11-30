@@ -563,6 +563,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $runner $folder) -Destination $app -Recurse -Force
     }
     Get-ChildItem -LiteralPath $app -Directory -Filter '__pycache__' -Recurse | Remove-Item -Recurse -Force
+    Invoke-Checked $python @('-m', 'compileall', '-q', (Join-Path $app 'menu_capture'))
     Get-ChildItem -LiteralPath (Join-Path $runner 'ui_tars') -File |
         Where-Object { $_.Extension -in '.mjs', '.json' } |
         Copy-Item -Destination $adapter -Force
@@ -577,12 +578,33 @@ try {
         PSObject.Properties.Value | Where-Object { ($_.PSObject.Properties.Name -contains 'isEntry') -and $_.isEntry } | Select-Object -First 1
     if (-not $frontendEntry) { throw 'React manifest has no entry.' }
     $frontendAsset = $frontendEntry.file
+    $schemaFiles = @(
+        'menu_capture\storage\store.py',
+        'menu_capture\materials\materials.py',
+        'menu_capture\notifications\store.py'
+    )
+    $schemaHasher = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($rel in $schemaFiles) {
+            $fullPath = Join-Path $app $rel
+            if (-not (Test-Path -LiteralPath $fullPath)) { throw "Missing schema source file: $fullPath" }
+            $headerBytes = [System.Text.Encoding]::UTF8.GetBytes(($rel.Replace('\', '/') + "`n"))
+            $schemaHasher.TransformBlock($headerBytes, 0, $headerBytes.Length, $null, 0) | Out-Null
+            $fileBytes = [IO.File]::ReadAllBytes($fullPath)
+            $schemaHasher.TransformBlock($fileBytes, 0, $fileBytes.Length, $null, 0) | Out-Null
+        }
+        $schemaHasher.TransformFinalBlock([byte[]]@(), 0, 0) | Out-Null
+        $schemaHash = ([BitConverter]::ToString($schemaHasher.Hash)).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $schemaHasher.Dispose()
+    }
     $releaseManifest = [ordered]@{
         version          = $Version
         built_at         = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         git_commit       = (& git -C $repo rev-parse HEAD 2>$null)
         frontend_entry   = $frontendAsset
         frontend_sha256  = (Get-FileHash -LiteralPath (Join-Path $app "web\react\$($frontendAsset.Replace('/', '\'))") -Algorithm SHA256).Hash.ToLowerInvariant()
+        schema_hash      = $schemaHash
     }
     [IO.File]::WriteAllText((Join-Path $bundle 'release-manifest.json'), ($releaseManifest | ConvertTo-Json), $utf8NoBom)
 
