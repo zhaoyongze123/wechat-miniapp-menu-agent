@@ -2,6 +2,14 @@
 
 格式参考 Keep a Changelog，版本号沿用安装包的语义化版本。正式版本与发布范围以 [GitHub Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases) 为准，发布日期使用 Release 的 UTC 日期。未发布的用户可见变更放入 Unreleased，不以源码合并或设备升级代替正式发布；历史安装、更新和回滚描述仅对应当时版本。
 
+## [0.5.23] - 2026-12-01
+
+### 安全
+
+- 升级 Pillow 12.3.0 → 13.0.0、cryptography 46.0.7 → 50.0.2，修复 Dependabot 报告的图像解码与密码学库高危漏洞；无功能变更（#180）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.23)
+
 ## [0.5.22] - 2026-11-30
 
 ### 新增
