@@ -12,11 +12,11 @@
 ## 本地开发
 
 ```powershell
-cd UFS_Menu_Scraper\macos_runner
+cd app
 uv sync --frozen --python 3.12
 
 # 示例：改动共享路由或同步时
-uv run --frozen pytest -q tests\test_server.py tests\test_shared_workbench.py
+uv run --frozen pytest -q tests/integration/test_server.py tests/integration/test_shared_workbench.py
 
 cd web-react
 npm ci
@@ -39,13 +39,13 @@ npm run build   # 仅在提交受影响的 React 静态资源前执行
 
 ## 数据边界
 
-- 采集输出默认写入 `输出/`，本地数据库在数据目录，二者均已被 `.gitignore` 排除。
+- 采集输出、SQLite 数据库与本机配置属于运行数据，与源码分离；实际位置由运行配置及 `MENU_CAPTURE_HOME` 决定，不提交版本库。
 - 如需提交示例数据，只提交脱敏、最小化的测试夹具，放在测试目录内。
-- 本地临时脚本写入 `scratch/`（已忽略），不要散落在仓库根目录。
+- 开发临时文件、隔离环境和 Worktree 的存放及回收遵循 [工作区治理](docs/workspace-governance.md)，不写入源码主仓。
 
 ## Pull Request
 
 - 标题与描述使用中文，说明改动动机、实现要点、验证结果与未完成事项。
-- 日常提交、PR 与合并均禁止主动触发 Actions。完整 CI 失败后的任何重跑均须用户明确授权。
+- PR 自动触发按变更影响分流的轻量源码 CI；不主动触发完整发布工作流。完整 CI 的重跑授权、证据复用与集成交付以 [工程规范](docs/governance/engineering-standards.md#发布与云端构建) 为准。
 - 按维护者授权及仓库保护规则合并。生产部署和正式发布分别取得用户明确授权。
 - 详见 [SECURITY.md](SECURITY.md) 的漏洞与密钥处理要求。
