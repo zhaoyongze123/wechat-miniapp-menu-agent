@@ -51,7 +51,11 @@ HUB_ONLY_PREFIXES = (
 HUB_ONLY_FILES = {
     "app/menu_capture/shared/delivery.py",
 }
-DOCS = {"AGENTS.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE"}
+# 显式列出不进入任何产物的说明文档；不按 .md 后缀推断（app/ui_tars/prompts/*.md 是运行时 Prompt）。
+DOCS = {
+    "AGENTS.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE",
+    ".github/PULL_REQUEST_TEMPLATE.md", "deploy/README.md", "app/ui_tars/README.md",
+}
 STABLE_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+\Z")
 # pytest-testmon 只追踪 Python 代码依赖：仅当变更全部落在下列范围时 PR 才允许按影响选测，
 # 其余（依赖锁、JSON schema、提交的前端产物、deploy 脚本、conftest、删除文件等）一律全量。
