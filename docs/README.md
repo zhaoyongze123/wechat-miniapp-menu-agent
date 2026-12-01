@@ -27,6 +27,7 @@
 | --- | --- |
 | React 迁移阶段 | [迁移总结](releases/react-migration/final-migration-report.md)、[同步基线](releases/react-migration/sync-baseline-report.md) |
 | 0.2.0-rc.3 生产交付 | [生产交付报告](releases/react-migration/production-delivery-report.md) |
+| v0.3.1 OTA | [历史 OTA 验收报告](releases/v0.3.1/ota-acceptance-report.md) |
 | 浏览器/实机证据 | [verify](releases/react-migration/verify)、[screenshots](releases/react-migration/screenshots) |
 
 ## 历史归档
@@ -35,7 +36,8 @@
 
 - [2026-11 采集修复需求](archive/2026-11-capture-fixes/)
 - [2026-11 React 迁移过程材料](archive/2026-11-react-migration/)
-- [2026-11 仓库治理审计](governance/repository-audit-2026-11.md)（现行治理记录，保留在 governance）
+- [2026-11 GUI Agent 初始试验 PRD](archive/2026-11-agent-trial/微信小程序菜单导航%20Agent%20PRD.md)（历史需求）
+- [2026-11 仓库治理审计](archive/2026-11-repository-governance/repository-audit-2026-11.md)（历史审计记录）
 
 ## 维护规则
 

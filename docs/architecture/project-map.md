@@ -194,15 +194,15 @@ app/
 | 查看任务/运行状态 | `GET /api/status`、`GET /api/tasks/active` |
 | 不合格清单 | `GET /api/rejections`、`GET /api/rejections/export.xlsx` |
 | 待检查清单 | `GET /api/reviews/pending` |
-| 最终集成验收与打包 | 全部开发完成后按 [发布与云端构建](engineering-standards.md#发布与云端构建) 执行 |
+| 最终集成验收与打包 | 全部开发完成后按 [发布与云端构建](../governance/engineering-standards.md#发布与云端构建) 执行 |
 
 ## 9. 相关文档
 
-- [README](../README.md)：项目概览与快速开始
+- [README](../../README.md)：项目概览与快速开始
 - [工程规范](../governance/engineering-standards.md)：分层、测试、静态检查与 CI 门禁
-- [长期开发与优化规范](architecture/gui-agent-development.md)：Agent 决策权、工具边界与验收口径
-- [菜单采集问题与回归台账](governance/menu-capture-regression.md)：按链路记录的问题与复测证据
-- [GUI Agent 联调说明](../app/ui_tars/README.md)：模型配置、坐标协议与隔离试验
-- [微信小程序菜单导航 Agent PRD](product/微信小程序菜单导航%20Agent%20PRD.md)：早期范围与设计记录
-- [历史文档归档](archive/README.md)：已归档的阶段需求与实施记录
-- [变更记录](../CHANGELOG.md)、[贡献指南](../CONTRIBUTING.md)、[安全策略](../SECURITY.md)
+- [长期开发与优化规范](gui-agent-development.md)：Agent 决策权、工具边界与验收口径
+- [菜单采集问题与回归台账](../governance/menu-capture-regression.md)：按链路记录的问题与复测证据
+- [GUI Agent 联调说明](../../app/ui_tars/README.md)：模型配置、坐标协议与隔离试验
+- [历史 GUI Agent 试验 PRD](../archive/2026-11-agent-trial/微信小程序菜单导航%20Agent%20PRD.md)：仅作历史追溯
+- [历史文档归档](../archive/README.md)：已归档的阶段需求与实施记录
+- [变更记录](../../CHANGELOG.md)、[贡献指南](../../CONTRIBUTING.md)、[安全策略](../../SECURITY.md)
