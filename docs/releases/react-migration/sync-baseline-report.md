@@ -1,5 +1,7 @@
 # Phase -1：Windows 成果同步与 React 基线报告
 
+> 历史验收证据：结论、路径、版本和环境仅对应报告所述时期，不作为当前部署或操作指令。现行流程见 [文档索引](../../README.md)。
+
 - 报告生成时间：2026-11-23
 - 关联计划：Issue #24《React 全量迁移》前置闸门 Phase -1
 - 仓库：`zhaoyongze123/wechat-miniapp-menu-agent`

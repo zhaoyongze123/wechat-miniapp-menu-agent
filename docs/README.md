@@ -21,14 +21,14 @@
 
 ## 发布与验收证据
 
-当前正式版本、发布说明及产物以 [GitHub Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases) 为准；源码变更记录见 [CHANGELOG.md](../CHANGELOG.md)。以下 React 迁移阶段报告为历史交付证据，不代表当前生产版本或后续版本已验收。
+当前正式版本、发布说明及产物以 [GitHub Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases) 为准；源码变更记录见 [CHANGELOG.md](../CHANGELOG.md)。以下报告为历史交付证据，不代表当前生产版本或后续版本已验收。新版本优先引用正式 Release、关联 PR/CI 及必要现场证据，不为每个版本重复新建报告。
 
 | 版本/阶段 | 入口 |
 | --- | --- |
 | React 迁移阶段 | [迁移总结](releases/react-migration/final-migration-report.md)、[同步基线](releases/react-migration/sync-baseline-report.md) |
 | 0.2.0-rc.3 生产交付 | [生产交付报告](releases/react-migration/production-delivery-report.md) |
 | v0.3.1 OTA | [历史 OTA 验收报告](releases/v0.3.1/ota-acceptance-report.md) |
-| 浏览器/实机证据 | [verify](releases/react-migration/verify)、[screenshots](releases/react-migration/screenshots) |
+| 浏览器/实机证据 | [verify](releases/react-migration/verify)、[screenshots](releases/react-migration/screenshots)、[质量高风险补测](releases/react-migration/verify/quality-high-risk/report.md) |
 
 ## 历史归档
 
