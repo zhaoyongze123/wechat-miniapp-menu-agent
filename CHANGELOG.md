@@ -232,6 +232,14 @@
 - 迁移以 `delivery-index.json` 权威记录建立门店映射，逐店核对文件清单与 SHA-256；已同步成品与新目录同盘 rename，不重新复制图片。无项目身份的旧索引条目仅在对应项目条目目录与内容摘要一致时收敛。
 - 备份策略收紧为强制规则：日常升级不创建业务数据备份，禁止全量复制数据卷、生产数据目录与交付目录，仅不可逆数据风险允许最小 SQLite 一致性恢复点。
 
+## [0.5.1] - 2026-11-26
+
+### 变更
+
+- 正式渠道软件更新改为静态签名清单发现：客户端读取 `releases/latest/download/update-manifest.json` 并用既有 Ed25519 公钥验签，不再调用 GitHub REST API，消除匿名配额耗尽导致的更新检查失败。
+- Windows 增量下载改用 Velopack `HttpSource`，固定到 `releases/download/v<已验签版本>/` 版本目录；保留相邻版本 Delta、跨版本 Full 兜底、包摘要校验与官方 `Update.exe` 安装重启链路，不引入自研 OTA。
+- 预览渠道仍使用 GitHub Release 列表以获得预发布版本；生产正式渠道与 Velopack 客户端均不再依赖 GitHub REST API。
+
 ## [0.5.0] - 2026-11-26
 
 ### 新增
@@ -252,14 +260,6 @@
 - 更新界面按手机系统更新逻辑收口：首屏只保留版本、更新说明摘要、进度与主操作；发布渠道、自动检查/下载、保留数量、下载详情、安装日志、Release 资产与 SHA-256 收进「高级设置与诊断」。
 - 更新完成后确认运行版本已是目标版本，再自动刷新页面加载新版前端。
 - 按 Issue #32 最新范围取消 Hub 远程触发其他电脑安装与多设备分批安装编排；独立发布签名、Hub 镜像归档定时治理、历史技术方案清理暂缓。既有 Release 清单校验、SHA-256 与 Windows 签名状态检查保持不变。
-
-## [0.5.1] - 2026-11-26
-
-### 变更
-
-- 正式渠道软件更新改为静态签名清单发现：客户端读取 `releases/latest/download/update-manifest.json` 并用既有 Ed25519 公钥验签，不再调用 GitHub REST API，消除匿名配额耗尽导致的更新检查失败。
-- Windows 增量下载改用 Velopack `HttpSource`，固定到 `releases/download/v<已验签版本>/` 版本目录；保留相邻版本 Delta、跨版本 Full 兜底、包摘要校验与官方 `Update.exe` 安装重启链路，不引入自研 OTA。
-- 预览渠道仍使用 GitHub Release 列表以获得预发布版本；生产正式渠道与 Velopack 客户端均不再依赖 GitHub REST API。
 
 ## [0.4.0] - 2026-11-26
 
