@@ -13,6 +13,13 @@ class PolicyTests(unittest.TestCase):
         doc = cp.classify(["README.md", "docs/updates/README.md"])
         self.assertTrue(doc["docs_only"])
         self.assertFalse(doc["build"])
+        # PR #178 回归：子目录说明文档曾被当作未知路径触发全量检查与发版构建。
+        for path in ("deploy/README.md", "app/ui_tars/README.md", ".github/PULL_REQUEST_TEMPLATE.md"):
+            sub = cp.classify([path])
+            self.assertTrue(sub["docs_only"], path)
+            self.assertFalse(any(sub[f] for f in cp.FLAGS), path)
+            self.assertFalse(sub["build"], path)
+        self.assertFalse(cp.classify(["app/ui_tars/prompts/a.md"])["docs_only"])
         test = cp.classify(["app/tests/unit/test_delivery.py"])
         self.assertTrue(test["backend"])
         self.assertFalse(test["frontend"])
