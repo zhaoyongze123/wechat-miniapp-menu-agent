@@ -28,7 +28,8 @@
 - [upstream-index.md](upstream-index.md)：上游来源、版本、核对日期、采用范围与例外
 - [page-patterns.md](page-patterns.md)：页面类型到设计模式的映射
 - [component-contracts.md](component-contracts.md)：公共组件契约与默认行为
-- [acceptance-matrix.md](acceptance-matrix.md)：全站交互验收矩阵与例外记录
+- [acceptance-matrix.md](acceptance-matrix.md)：当前验收口径、设计门禁例外与历史证据索引
+- [ui-design-spec.md](ui-design-spec.md)：标题、辅助文案与信息层级
 
 ## 开发规则
 

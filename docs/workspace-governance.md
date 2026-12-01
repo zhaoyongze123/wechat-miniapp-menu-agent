@@ -1,6 +1,6 @@
 # 跨平台开发工作区与运行时存储治理
 
-本文件是 [AGENTS.md](../../AGENTS.md) 的展开版，只约束“开发主机上的文件从哪来、放哪、何时回收”，不改变业务模型、API 与 OTA 协议。适用于 macOS 与 Windows 两台设备以及其上运行的所有 Agent。
+本文件是 [AGENTS.md](../AGENTS.md) 的展开版，只约束“开发主机上的文件从哪来、放哪、何时回收”，不改变业务模型、API 与 OTA 协议。适用于 macOS 与 Windows 两台设备以及其上运行的所有 Agent。
 
 ## 1. 原则
 
@@ -138,60 +138,9 @@ python3 deploy/tools/workspace_audit.py --repo <主仓路径> --json # 机器可
 4. Worktree 当前状态（保留 / 回收 / 迁移）；
 5. 保留原因或清理结果，以及实际释放的空间。
 
-## 10. 2026-11-26 盘点与治理结果
+## 10. 历史治理记录
 
-### macOS
-
-| 指标 | 治理前 | 治理后 |
-| --- | --- | --- |
-| 主仓 | `1ef91cc`，落后 `origin/main` 235 个提交，2 个已跟踪文件与 1 个日志脏改 | `9e2b88b`，领先 0 / 落后 0；无靠 `.git/info/exclude` 掩盖的目录 |
-| 注册 Worktree | 16 | 3（主仓 + #101 + #102，均属未关闭 Issue） |
-| 旧克隆 | `/private/tmp/menu-agent-pr25.*` 及 22 个同源 Worktree，实测 4.16 GB | 已回收，`df` 释放 2.78 GB |
-| 旧运行环境 | launchd `com.yipu.menu-capture`（PID 1320），数据 5.2 GB | 服务停止、启动项移除；数据归档，删除可重建部分 0.68 GB |
-| 保护 | 3 个未推送分支、2 个 stash、4 个工作区补丁 | 5 个远端 `backup/105-mac-*` 分支、`archive/development/issue105-mac/`、`archive/development/issue105-mac-clones/`、`archive/legacy/mac-legacy-runner/` |
-
-旧克隆归档：`menu-agent-pr25.bundle`（56 MB，`git bundle verify` 报告完整历史）、31 个独有提交（23 个分支头）逐个验证可读取、3 个未提交补丁（反向应用校验通过）、2 个构建候选包与浏览器测试证据，合计 58 MB；未推送任何内容到远端，未保留完整仓库副本。
-
-旧运行环境：任务库 1380 条、最后写入 2026-11-09，停止前无连接、无请求日志，判定为淘汰的开发服务。`data/`（含 4.2 GB 素材、3807 个文件，`integrity_check=ok`）与凭证配置整体移入 `archive/legacy/mac-legacy-runner/`，权限 600；素材未与生产 Hub 逐哈希比对，按“价值未证明可丢弃”保留。
-
-### Windows
-
-| 指标 | 治理前 | 治理后 |
-| --- | --- | --- |
-| 主仓 | `D:\menu-agent`，`bf03388`，落后 145 个提交 | 与 `origin/main` 同步（0/0）；**1.21 GB** |
-| 主仓体积 | 51.9 GB | **1.21 GB**（源码 + Git + `deploy` + 活跃 `work/`） |
-| 生产数据 | `menu-agent\data\MenuCapture` 20.32 GB（仓内） | `ma-workspace\production\worker\MenuCapture`（User 级 `MENU_CAPTURE_HOME`） |
-| 旧 Inno runtime | 4.38 GB（0.1.0/0.3.1/0.3.3/0.3.4 及 HubUpdater） | 已删除；Hub Updater 改用 Velopack Python |
-| 注册 Worktree | 3（主仓 + #105 + #103） | 2（主仓 + #103 活跃区） |
-| 历史快照 | issue88 36.47 GB + Hub 迁移 40.89 GB | 核验后删除，释放 **77.95 GB** |
-| 废弃副本 | `hub-data` 4.83 GB、`_archive`+`输出` 4.77 GB、交付归档 3.28 GB、`UFS_Menu_Scraper` 13.81 GB | 已回收 |
-| D 盘可用 | 225.90 GB（Phase 2 前）、233.07 GB（本阶段前） | **342.14 GB**（累计 +116.24 GB） |
-
-核验依据：
-
-- issue88 快照：`worker-data` 99,935 个文件仅 5 个独有，分别为 SQLite raw copy（与现役库逐条一致）和 0.3.1 安装包（GitHub Releases 可下载）；`hub-volume` 53,067 个文件全部存在于现役卷（现役多 32,394 个）；回滚包与 `runtime/releases/0.3.1` 重复。
-- Hub 迁移快照：`hub-ready/data` 完全被 `legacy-backup/data` 包含；`legacy-sources` 全部覆盖；`output` 的 60 个差异仅为 Unicode 拼写差异，字节数吻合；`data` 独有 380 个 debug 日志（780 KB）。提取 Hub DB（4,332 任务）与迁移前 DB（2,441 任务，`integrity_check=ok`）至 `backups/database/`。
-- `hub-data`：4,365 个文件与现役卷 `/v/data/materials/published` 完全一致，容器与计划任务均无引用。
-- `UFS_Menu_Scraper`：素材 9,095 个文件全部覆盖；任务库即迁移前 2,441 任务集；动作证据 2,579 个文件全部覆盖；8 个引用任务与 2 个失效任务导出 XML 后注销。
-- 交付归档：`prod-backup-0.1.2` 仅 237 MB 动作证据未被现役数据覆盖（归档并去重至 200 MB）；0.3.0/0.3.1/0.3.4 安装包均在 GitHub Releases。
-
-### 数据迁移与旧 runtime 清理
-
-- 迁移前核对：`MENU_CAPTURE_HOME` 为 **User 级**环境变量；任务库空闲 1,979 秒，现役 1,148 个任务；先用 `sqlite3.backup` 生成一致副本并通过 `integrity_check`（任务数一致），随后停止 `MenuCapture Velopack Worker`。
-- 同盘移动至 `ma-workspace\production\worker\MenuCapture`，更新 User 级环境变量，重启 Worker；17:29:36 健康检查 200，任务数 1,148 与迁移前一致。原 `menu-agent\data` 已空并删除。
-- 回滚入口：`ma-workspace\production\worker\migration\migrate-worker-data.ps1 -Rollback`，依据 `last-migration.json` 恢复目录与环境变量；脚本默认 Dry Run，前置保护或校验失败即终止。
-- Hub Updater：归档原任务 XML 与 `Run-HubUpdater.ps1` 后，目录移至 `production\hub\updater`，Python 入口改为 `%LOCALAPPDATA%\Yipu.MenuCapture\current\python\python.exe`；任务 Running，8767 监听正常（401 表示鉴权生效）。
-- 3 个 Disabled 旧任务（NightRunner、TechRegression、旧 Worker SID）导出 XML 后注销，旧 runtime 删除后无进程与任务引用。
-
-保留：`D:\MenuCapture` 7.29 GB（正式交付）、`backup/issue88-a-034` 0.14 GB（#88 验收）、`work/` 0.22 GB（#101 活跃）、`backups/database` 一致性数据库备份。
-
-### 剩余风险与未完成项
-
-1. `D:\menu-agent-backups\pre-0.4.0-*`（2.65 GB）为发布 Agent 创建的 v0.4.0 迁移回滚点，按 30 天保留期由发布流程管理。
-2. 旧 Inno 回退资源：0.3.0/0.3.4 安装包在 GitHub Releases，迁移前数据库备份在 `backups/database`；Velopack 安装目录的 `packages` 当前为空，本地不具备 Velopack 侧回滚包，回退需重新安装并恢复数据库。
-3. 执行偏差：`backup\20261120-pre-align`（44 MB，11-20 未提交快照）在批量清理中未归档即被删除，无卷影副本或其它副本可恢复；内容为旧布局未提交脚本与工作区补丁，不含业务数据、素材或凭证。
-4. `archive/legacy/mac-legacy-runner/data/materials`（4.2 GB）未与生产 Hub 逐哈希比对，按独有业务数据保留，不自动删除。
-5. Windows Worker `/api/version` 响应缓慢为既有问题；`/private/tmp/menu-agent-issue101`、`issue102`、`issue92` 属未关闭 Issue，结束后按第 4 节回收。
+2026-11-26 的实际盘点、迁移、清理、保护位置与未完成事项见 [固定版本的历史记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/blob/03fbaa628795285613cd3cb80c1f385515b1220d/docs/workspace-governance.md#10-2026-11-26-盘点与治理结果)。该记录不是当前设备状态；独有业务资产未核验前不得清理，任何历史路径或剩余风险均需按实际环境重新核实。
 
 ## 11. 开发文件生命周期
 

@@ -5,7 +5,7 @@
 ## 数据展示
 
 ### AppDataTable
-- 列定义 `DataColumn<T>`：`id`、`header`、`cell`、`width`、`sticky`、`className`、`headerClassName`。
+- 列定义及 props 以 [AppDataTable.tsx](../../app/web-react/src/components/AppDataTable.tsx) 为准；行内展开复用 `subRow`，不另建业务表格。
 - 配置任意 `width` 时使用固定布局与 `colgroup`；`sticky` 仅支持左右各一列，背景不透明。
 - `onRowActivate` 提供时行可点击且可聚焦：Enter/Space 进入详情；行内链接、按钮、复选框、下拉等交互元素不触发行点击。
 - `loading` 覆盖层只在首次加载时使用；后台刷新不得遮盖整表（由调用方控制）。
@@ -21,7 +21,7 @@
 - 成功/失败在按钮内反馈并通过 `aria-live` 播报；不额外弹 Toast。
 
 ### KeyValueList
-- `items: { label, value, copy?, mono? }`，统一标签宽度、长值省略与复制入口。
+- 复用 `KeyValueList` / `KeyValuePair` 统一详情字段与 `StatCard` / `StatusBadge` 表达真实指标、状态，不另造页面私有 Metric/Fact/Field。
 
 ### AppPagination
 - 服务端分页；页码窗口最多 7 个。
@@ -46,7 +46,7 @@
 - `useUnsavedChanges(active, message)` 在有真实未保存变更时登记守卫。
 - 刷新/关闭标签页使用 `beforeunload`；站内链接在捕获阶段拦截，确认后才跳转。
 - 设置页后台 refetch 不覆盖草稿；保存成功后才更新基线。
-- 已知限制：浏览器“后退/前进”不在拦截范围，离开页面时仍有 `beforeunload` 兜底。
+- HashRouter 的后退/前进与 hash 导航变化由 [UnsavedChangesProvider](../../app/web-react/src/components/UnsavedChangesProvider.tsx) 恢复原地址并确认；业务弹层内部草稿仍由其自身守卫负责。
 
 ## 弹层与反馈
 
