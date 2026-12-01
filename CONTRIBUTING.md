@@ -6,7 +6,7 @@
 
 - Windows 10/11（采集端），已登录微信桌面版。
 - Python 3.12，依赖通过 `uv` 管理。
-- Node.js 22（`web-react/`）。
+- Node.js 22 / npm（`app/web-react/`、`app/ui_tars/`、`app/qr_detector/`）。
 - Docker Desktop（仅 Hub 与容器化验收需要）。
 
 ## 本地开发
@@ -14,6 +14,8 @@
 ```powershell
 cd app
 uv sync --frozen --python 3.12
+npm ci --prefix ui_tars
+npm ci --prefix qr_detector
 
 # 示例：改动共享路由或同步时
 uv run --frozen pytest -q tests/integration/test_server.py tests/integration/test_shared_workbench.py
@@ -21,7 +23,10 @@ uv run --frozen pytest -q tests/integration/test_server.py tests/integration/tes
 cd web-react
 npm ci
 npm run typecheck
-npm test -- <相关测试文件>
+npm run test:changed
+npm run lint:code
+# 涉及前端设计与交互时
+npm run lint:design
 npm run build   # 仅在提交受影响的 React 静态资源前执行
 ```
 
@@ -33,9 +38,10 @@ npm run build   # 仅在提交受影响的 React 静态资源前执行
 
 ## 提交前检查
 
-1. 按改动路径执行必要的 `ruff check`、单测、类型检查或集成测试。
+1. 按改动路径执行必要的 Ruff、类型检查、单测或集成测试；后端可使用 `uv run pytest --testmon` 做影响选测，需要全量时使用 `uv run pytest -n auto`。具体门禁以 [工程规范](docs/governance/engineering-standards.md#静态检查与质量门禁单一事实源) 及实际工作流为准。
 2. 涉及前端静态资源时，在提交前生成并核对 `web/react`。
-3. 高风险改动在本地隔离验证，并引用仍有效的验收证据。完整 CI 和 Windows 安装包、Hub 镜像、发布归档集中在交付末期。
+3. 高风险改动在隔离环境验证，Windows 安装/升级验收使用独立测试机或虚拟机；引用仍有效的验收证据。完整 CI 和发布产物按工程规范集中交付。
+4. 功能、契约或规范变化时，同步更新受影响文档；纯文档变更仅做必要的差异、链接和配置检查，不单独发布。
 
 ## 数据边界
 
