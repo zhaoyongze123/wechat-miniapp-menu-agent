@@ -142,4 +142,4 @@ Review 结论为通过、条件通过、需修复或证据不足。P0 为严重�
 - [Google Review Standard](https://google.github.io/eng-practices/review/reviewer/standard.html) 与 [Small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html)：小批量、证据优先、持续改善。
 - [SemVer 2.0.0](https://semver.org/) 与 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)：版本与用户变更记录。
 - [Google SRE Release Engineering](https://sre.google/sre-book/release-engineering/) 与 [Canarying Releases](https://sre.google/workbook/canarying-releases/)：可重复发布、分阶段验证及回滚。
-- 构建缓存见 #92；轻量 CI、风险门禁及产物复用优化见 #119。Windows 实机、CI runner 与发布验收未完成前不启用自动 PR 触发或削弱安全门禁。
+- 构建缓存见 #92；轻量 CI、风险门禁及产物复用优化见 #119。现行 PR 自动轻量 CI 与独立发布验收的边界以本文件“发布与云端构建”及实际工作流为准；不得削弱安全门禁。
