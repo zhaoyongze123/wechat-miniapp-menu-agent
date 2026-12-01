@@ -215,4 +215,6 @@ def test_query_breaks_equal_timestamps_by_call_insertion_order(tmp_path):
     stamp = "2026-11-24T12:00:00+08:00"
     usage.start_call(provider="generic", model="m", started_at=stamp, call_id="f" * 32)
     usage.start_call(provider="generic", model="m", started_at=stamp, call_id="a" * 32)
-    assert [row["call_id"] for row in usage.query()["calls"]] == ["a" * 32, "f" * 32]
+    day = datetime.fromisoformat(stamp).astimezone().date().isoformat()
+    result = usage.query(date_from=day, date_to=day)
+    assert [row["call_id"] for row in result["calls"]] == ["a" * 32, "f" * 32]
