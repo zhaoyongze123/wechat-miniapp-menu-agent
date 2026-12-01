@@ -5,7 +5,7 @@
 
 ## 1. 系统定位
 
-GUI Agent 负责在微信里打开商家小程序并导航到可滚动的菜单页；交接后由 UiPath / 本地桌面驱动滚动截图；
+GUI Agent 负责在微信里打开商家小程序并导航到可滚动的菜单页；交接后由 Windows 原生 Win32 驱动滚动截图；
 控制台负责素材清洗、批次发布、任务调度、结果审核与不合格清单。
 
 ```mermaid
@@ -15,7 +15,7 @@ flowchart LR
     C --> D[发布快照<br/>published/snapshot]
     D --> E[激活批次<br/>生成 tasks]
     E --> F[GUI Agent 导航<br/>微信→小程序→菜单]
-    F --> G[滚动截图<br/>UiPath / Win32 驱动]
+    F --> G[滚动截图<br/>Win32 驱动]
     G --> H[合格输出<br/>批次/门店目录]
     G --> N[不合格归档<br/>原图 + 归档说明]
     H --> I[不合格清单/待检查清单]
@@ -29,7 +29,6 @@ flowchart LR
 | 目录/文件 | 作用 |
 | --- | --- |
 | `app/` | 主工程：Python 后端、React 控制台源码与构建产物、GUI Agent 适配、测试与本地配置。 |
-| `compat/uipath/` | UiPath 工程（`Main.xaml` 等），仅在“通过 UiPath CLI 启动”方式下使用，不进入 Windows 安装包。 |
 | `deploy/` | Windows 安装器、Hub 容器与发布验收脚本。 |
 | `docs/` | 工程规范、项目导航、回归台账、产品需求、发布报告与历史归档。 |
 | `输出/` | 采集默认输出目录（运行数据，不入库）。 |
@@ -43,7 +42,7 @@ app/
 ├── menu_capture/        # Python 后端与采集执行（按域分包，见第 4 节）
 ├── web-react/           # React 控制台源码（Vite + TypeScript）
 ├── web/react/           # 构建产物，随代码提交并由 CI 校验一致
-├── tests/               # pytest：unit / integration / contract / platform / fixtures
+├── tests/               # pytest：unit / integration / contract / perf / platform / fixtures
 ├── ui_tars/             # GUI Agent SDK 适配（Node.js）
 ├── qr_detector/         # 本地二维码检测（Node.js）
 ├── scripts/             # 运维/数据修复脚本与本地启动入口
@@ -93,7 +92,7 @@ app/
 | 模块 | 职责 |
 | --- | --- |
 | `storage/store.py` | SQLite 唯一事实源：`tasks`、`runs`、`run_actions`、`events`；状态迁移与幂等迁移。 |
-| `capture/robot_profile.py` | UiPath 运行配置：选择器、快捷键、窗口尺寸、坐标校准。 |
+| `capture/robot_profile.py` | 桌面运行配置：选择器、快捷键、窗口尺寸、坐标校准。 |
 | `vision/model_usage.py` | 模型调用用量台账与按日统计。 |
 | `vision/model.py` | 视觉模型客户端（OpenAI 兼容接口）与 JSON 结果解析。 |
 
@@ -114,10 +113,9 @@ app/
 
 | 模块 | 职责 |
 | --- | --- |
-| `capture/uipath_runner.py` | 单店采集主流程：准备微信、导航交接、滚动截图、菜单校验、结果落库与归档。 |
+| `capture/uipath_runner.py` | 现役单店采集主流程（保留历史文件名，非 UiPath CLI）：准备微信、导航交接、滚动截图、菜单校验、结果落库与归档。 |
 | `agent/ui_tars_trial.py` | GUI Agent SDK 子进程协议、动作白名单、目标 ID 与坐标契约。 |
 | `vision/scene_agent.py` | 单步场景决策：根据当前画面输出点击/滚动/等待/就绪/阻塞等动作与理由。 |
-| `capture/uipath_cli.py` | 定位本机 UiPath CLI 并组装可直接执行的参数。 |
 | `desktop/window_contract.py` | 动作回执中的窗口身份契约（与像素内容验证分离）。 |
 | `capture/windows_desktop.py` | Windows Win32 桌面驱动：窗口级截图、点击、输入（适配 `WeChatAppEx.exe`）。 |
 | `desktop/windows_image.py` | Windows 本地 OCR、二维码识别与剪贴板适配。 |
@@ -147,7 +145,7 @@ app/
 | `web-react/src/app/` | 路由、角色边界、壳层导航与顶栏活动任务入口。 |
 | `web-react/src/features/<域名>/` | 按业务域拆分的页面、弹窗、API 封装与展示格式化。 |
 | `web/react/` | 提交到仓库的构建产物：`index.html`、`assets/`、`.vite/manifest.json`。 |
-| `menu_capture/server.py` | `/` 返回 React 入口，`/assets/{name}` 按 manifest 白名单返回哈希资源。 |
+| `menu_capture/api/server.py` | `/` 返回 React 入口，`/assets/{name}` 按 manifest 白名单返回哈希资源。 |
 
 当前页面：采集工作台（Hub 调度 / Windows 执行）、设备与分配、素材清洗、不合格、待检查、任务中心、人工标注、环境诊断、设置（含模型用量）。旧 `web/index.html`、`web/*.js|css`、Vue 试点 `web-ui/` 与 `web/vue/` 已退场。
 
@@ -182,7 +180,7 @@ app/
 
 - 在 `app/` 按改动执行 `uv run --frozen pytest -q <相关测试路径>` 和 `uvx ruff check <受影响路径>`。
 - 前端使用必要的 `npm run typecheck` 和 `npm test -- <相关测试文件>`，提交受影响的静态资源前再核对构建产物。
-- 重点覆盖：批次管理、素材 API、任务身份、UiPath 窗口契约、失败码、待检查/不合格清单、自动流水线续跑。
+- 重点覆盖：批次管理、素材 API、任务身份、Windows 窗口契约、失败码、待检查/不合格清单、自动流水线续跑。
 - 测试不访问真实桌面、模型和网络；涉及实机链路的改动需另做单店实跑验证。
 
 ## 8. 常见任务速查
@@ -201,7 +199,7 @@ app/
 ## 9. 相关文档
 
 - [README](../README.md)：项目概览与快速开始
-- [工程规范](governance/engineering-standards.md)：分层、测试、静态检查与 CI 门禁
+- [工程规范](../governance/engineering-standards.md)：分层、测试、静态检查与 CI 门禁
 - [长期开发与优化规范](architecture/gui-agent-development.md)：Agent 决策权、工具边界与验收口径
 - [菜单采集问题与回归台账](governance/menu-capture-regression.md)：按链路记录的问题与复测证据
 - [GUI Agent 联调说明](../app/ui_tars/README.md)：模型配置、坐标协议与隔离试验
