@@ -21,6 +21,8 @@
 
 ## 发布与验收证据
 
+当前正式版本、发布说明及产物以 [GitHub Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases) 为准；源码变更记录见 [CHANGELOG.md](../CHANGELOG.md)。以下 React 迁移阶段报告为历史交付证据，不代表当前生产版本或后续版本已验收。
+
 | 版本/阶段 | 入口 |
 | --- | --- |
 | React 迁移阶段 | [迁移总结](releases/react-migration/final-migration-report.md)、[同步基线](releases/react-migration/sync-baseline-report.md) |
