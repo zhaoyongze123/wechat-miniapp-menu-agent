@@ -1,5 +1,7 @@
 # React 迁移最终报告
 
+> 历史验收证据：结论、路径、版本和环境仅对应报告所述时期，不作为当前部署或操作指令。现行流程见 [文档索引](../../README.md)。
+
 日期：2026-11-24
 分支：`feat/24-react-migration`（关联 Issue #24）
 范围：Phase 0–4C 收尾三项——全功能覆盖核查、React 默认唯一前端与发布链路、旧前端彻底清理。
@@ -89,7 +91,7 @@ Hub 镜像：
 | Python 全量套件 | 本机存在既有环境类失败（采集 UI 自动化 / OCR / 桌面依赖相关），与本次改动模块无关；CI 以受影响的 7 个契约文件作为阻断项 |
 | 服务端契约测试 | `/` 始终 React、`/assets` 白名单、旧 `/vue` 与旧资源 404、`/api/version`、503 无构建、favicon |
 | Hub 镜像构建与运行 | `menu-capture-hub:verify`（`VERSION=0.1.0`，176MB）构建成功并实跑：`/healthz` 200；未鉴权 `/` 401、鉴权 `/` 200；`/api/version` 返回 `{"version":"0.1.0","frontend":"index-BRVN5sxk.js"}`；`/assets/index-BRVN5sxk.js` 与 CSS 200 且 `cache-control: public, max-age=31536000, immutable`；`/favicon.svg` 200；旧 `/web/index.html`、`/vue/task-center.js`、`/assets/materials.js` 与越界路径均 404；入口 HTML/JS/CSS 无外部 URL、无 `cdn.openai.com` |
-| 浏览器验收 | 见 `docs/archive/2026-11-react-migration/verify/final/`：默认入口、导航、调试视图、同步弹窗、标注页、深链跳转，控制台 0 错误 |
+| 浏览器验收 | 见 `docs/releases/react-migration/verify/final/`：默认入口、导航、调试视图、同步弹窗、标注页、深链跳转，控制台 0 错误 |
 | 发布包前置校验 | React 入口 `web/react/index.html` 与 `.vite/manifest.json` 存在；旧 `web/index.html` 已删除；清单入口 `assets/index-BRVN5sxk.js` 与产物 SHA256 一致（`68c2be52…b8b0`，739703 字节）；入口 HTML 无外部 URL、无 `__CAPTURE_TOKEN__` 占位符 |
 | 发布脚本 | `build.ps1`/`Launch.ps1`/`smoke.ps1`/`rollback.ps1` 语法解析 0 错误 |
 

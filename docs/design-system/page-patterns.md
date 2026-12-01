@@ -18,7 +18,7 @@
 
 ## 2. 资源详情（抽屉）
 
-适用：`HubStoreDetailDrawer`、`AssignmentDetailDrawer`、`WorkerDetailDrawer`、`WorkerTaskDetailDrawer`、`TaskDetailDrawer`、`RejectionDetailDrawer`、`PendingReviewDrawer`、`StoreDetailDrawer`。
+适用：`HubStoreDetailDrawer`、`AssignmentDetailDrawer`、`WorkerDetailDrawer`、`WorkerTaskDetailDrawer`、`TaskDetailDrawer`、`RejectionDetailDrawer`、`PendingReviewDrawer`；素材详情由 `StoreReviewWorkspace` 承载图片中心三栏工作区，不套普通抽屉。
 
 - 结构：`AppDrawer`，头部固定、内容独立滚动、底部高频操作固定。
 - 导航：上一项/下一项仅在稳定查询范围可用；边界禁用；按原筛选排序跨页。
@@ -43,7 +43,7 @@
 
 - 布局：`SettingsLayout` 分类导航 + 内容；窄屏改为顶部横向分类。
 - 行：`SettingRow` 左标题/说明、右控件；复杂规则进帮助或高级区。
-- 保存：本地偏好即时保存；服务端配置显式保存；`SettingsSaveBar` 显示未修改/已修改/保存中/失败。
+- 保存：浏览器提醒偏好即时保存；服务端配置及邮件告警按各自表单保存，保留真实草稿与错误；`SettingsSaveBar` 用于适用的服务端设置。
 - 草稿：后台 refetch 不覆盖编辑；离开分类或页面有未保存变更时确认。
 - 角色：Hub/Worker 只显示实际适用分类与事件；受限页不展示无效能力。
 - 危险清理：与正常保存分离，说明作用范围与保留内容，处理中不可误关。

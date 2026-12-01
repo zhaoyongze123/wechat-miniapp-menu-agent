@@ -55,7 +55,7 @@
 
 - **CI 门禁编排**：[source-checks.yml](../../.github/workflows/source-checks.yml)（React 构建/单测/OpenAPI 类型漂移、Ruff、Pyright、Node `.mjs` 契约、Pytest `unit/integration/contract/perf`、Playwright 真实前后端读写冒烟、`windows-contract`、`hub-updater`）与 [ci.yml](../../.github/workflows/ci.yml)（PR 自动触发与 `audit_sensitive.py`）。
 - **变更影响分流**：[change_plan.py](../../deploy/tools/change_plan.py)（`risk` 与 PR 检查域解耦；仅在未知路径或 `force_full` 时全量执行）。
-- **测试影响分析（TIA）**：`change_plan.py` 输出 `backend_tests`。仅当变更全部为 Python 业务/测试源码（不含 `conftest.py`、删除与重命名）时为 `selective`，PR 用 [testmon-baseline.yml](../../.github/workflows/testmon-baseline.yml) 在 main 上沉淀的 pytest-testmon 依赖数据只跑受影响用例；依赖锁、JSON schema、前端产物、`deploy/` 脚本等非 Python 依赖一律 `full`。基线缺失或基线之后出现白名单外变更时自动回退全量。main 上每次合并由 `testmon-baseline` 异步执行一次后端全量回归，作为该提交的后端完整验证。
+- **测试影响分析（TIA）**：`change_plan.py` 输出 `backend_tests`。仅当变更全部为 Python 业务/测试源码（不含 `conftest.py`、删除与重命名）时为 `selective`，PR 用 [testmon-baseline.yml](../../.github/workflows/testmon-baseline.yml) 在 main 上沉淀的 pytest-testmon 依赖数据只跑受影响用例；依赖锁、JSON schema、前端产物、`deploy/` 脚本等非 Python 依赖一律 `full`。基线缺失或基线之后出现白名单外变更时自动回退全量。main 上命中 `testmon-baseline.yml` 的 paths 触发范围时异步执行后端全量回归并沉淀基线；纯文档变更不触发该全量回归，不能把未运行的基线标为通过。
 - **Python 静态检查**：Ruff 规则见 [app/pyproject.toml](../../app/pyproject.toml)；Pyright 增量覆盖名单见 [app/pyrightconfig.json](../../app/pyrightconfig.json)（按高变更频次与接口边界渐进扩充）。
 - **前端静态检查**：TypeScript 严格模式见 [tsconfig.app.json](../../app/web-react/tsconfig.app.json)，最小高信噪比 ESLint 见 [eslint.config.mjs](../../app/web-react/eslint.config.mjs)，设计系统门禁见 `npm run lint:design`。
 - **本地增量验证**：后端 `pytest --testmon`（pytest-testmon 依赖追踪，只跑受影响用例）与 `pytest -n auto`（pytest-xdist 并行全量）；前端 `npm run test:changed`（Vitest `--changed origin/main`）与 ESLint `--cache`。依赖声明见 [app/pyproject.toml](../../app/pyproject.toml) 与 [package.json](../../app/web-react/package.json)。
@@ -63,11 +63,7 @@
 
 ## 前端设计体系
 
-- 入口：[docs/design-system/README.md](../design-system/README.md)。四层模型为 L1/L2 OpenAI Apps SDK UI、L3 自有复合组件、L4 Cloudscape/Carbon 产品模式参考。
-- 新页面先复用 `src/components` 契约；表格、筛选、分页、批量操作、设置布局、表单、弹窗/抽屉、图片预览与反馈不得在页面内重复实现。
-- 视觉只使用官方语义 Token；不引入 Ant Design/Carbon/Cloudscape 运行时依赖或额外主题。
-- Storybook 为开发依赖：`npm run storybook`、`npm run build-storybook`；产物 `storybook-static/` 已忽略，不进入安装包或镜像。
-- 组件状态至少覆盖适用的正常、加载、空态、错误、禁用、长文本与窄容器；交互测试优先稳定 DOM/布局断言。
+统一遵循 [设计体系](../design-system/README.md)，复用现有组件、语义 Token 与模式，按改动风险执行设计门禁及交互验证。具体规则不在此重复。
 
 ## 协作与交付决策
 
@@ -124,7 +120,7 @@ Review 结论为通过、条件通过、需修复或证据不足。P0 为严重�
 
 ## 文档规范
 
-- 当前有效文档位于 `docs/`；历史阶段文档归档到 `docs/archive/<年月>-<主题>/`，索引在 `docs/archive/README.md`。
+- 当前有效文档以 [文档总索引](../README.md) 为入口；每份文档必须有独立必要性，能引用源码/配置则不抄写，能合并则不新建。变更同步更新受影响的规范；历史阶段材料归档或以固定 Git 版本链接保留。
 - 产品需求放 `docs/product/`；发布变更记录在 `CHANGELOG.md`。
 - 文档中的命令与路径使用相对路径或环境变量，不写个人机器绝对路径。
 
@@ -142,4 +138,4 @@ Review 结论为通过、条件通过、需修复或证据不足。P0 为严重�
 - [Google Review Standard](https://google.github.io/eng-practices/review/reviewer/standard.html) 与 [Small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html)：小批量、证据优先、持续改善。
 - [SemVer 2.0.0](https://semver.org/) 与 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)：版本与用户变更记录。
 - [Google SRE Release Engineering](https://sre.google/sre-book/release-engineering/) 与 [Canarying Releases](https://sre.google/workbook/canarying-releases/)：可重复发布、分阶段验证及回滚。
-- 构建缓存见 #92；轻量 CI、风险门禁及产物复用优化见 #119。Windows 实机、CI runner 与发布验收未完成前不启用自动 PR 触发或削弱安全门禁。
+- 构建缓存见 #92；轻量 CI、风险门禁及产物复用优化见 #119。现行 PR 自动轻量 CI 与独立发布验收的边界以本文件“发布与云端构建”及实际工作流为准；不得削弱安全门禁。

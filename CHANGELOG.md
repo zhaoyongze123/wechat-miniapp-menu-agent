@@ -1,6 +1,34 @@
 # 变更记录
 
-格式参考 Keep a Changelog，版本号沿用安装包的语义化版本。历史版本说明依据仓库记录与发布产物整理，未单独发布的版本只记录范围。
+格式参考 Keep a Changelog，版本号沿用安装包的语义化版本。正式版本与发布范围以 [GitHub Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases) 为准，发布日期使用 Release 的 UTC 日期。未发布的用户可见变更放入 Unreleased，不以源码合并或设备升级代替正式发布；历史安装、更新和回滚描述仅对应当时版本。
+
+## [0.5.22] - 2026-11-30
+
+### 新增
+
+- 合格清单支持按截图张数、时间排序；关联当前采集任务的适用门店支持移入待检查、标记不合格、打回重选码及重新排队（#174）。
+
+### 修复
+
+- 修复半自动采集置顶画中画窗口无法选择不合格原因的问题（#174）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.22)
+
+## [0.5.21] - 2026-11-30
+
+### 优化
+
+- Worker OTA 复用已校验包摘要和同卷恢复包硬链接，减少重复哈希及 SQLite 快照 IO；相同 schema_hash 的版本跳过隔离双启，迁移或未知 schema 仍执行隔离验证（#173）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.21)
+
+## [0.5.20] - 2026-11-30
+
+### 修复
+
+- 移除 Windows 进程名全局缓存，避免 PID 复用导致误识别微信小程序窗口（#172）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.20)
 
 ## [0.5.19] - 2026-11-29
 
@@ -12,6 +40,8 @@
 ### 变更
 
 - 工程治理与稳定性提升（#164、#165、#166）：收紧前端 `apiFetch` 类型互斥防止遗漏 `Content-Type: application/json`，接入 Playwright 读写冒烟 E2E 与 OpenAPI-TS 契约门禁，拆解 `uipath_runner` 核心子域并扩大 Pyright 静态门禁覆盖。
+
+- CI/CD 提速（#167、#168、#170）：引入 pytest-xdist 并行、pytest-testmon 影响选测与 main 全量基线，发布阶段按 tree 证明复用已通过的源码门禁。
 
 ## [0.5.18] - 2026-11-28
 
@@ -39,6 +69,110 @@
 ### 修复
 
 - 修复 Hub 端查询设备专属收件邮箱列表时误查 `shared_workers.revoked_at` 列导致 SQL 异常的问题（改为关联 `shared_worker_profiles`）。
+
+## [0.5.16] - 2026-11-28
+
+### 新增
+
+- 统一通知中心增加邮件告警渠道及 Hub/Worker 告警上报（#158）。
+
+### 优化
+
+- 批量采集熔断覆盖连续异常及同原因失败，并细化环境、系统、业务失败分类；减少 Worker 大批量启动查询及返回开销，增强清单拉取重试（#155–158）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.16)
+
+## [0.5.15] - 2026-11-27
+
+### 修复
+
+- 兼容微信 4.x 底部工具栏布局，避免首行短文本被误判为空（#154）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.15)
+
+## [0.5.14] - 2026-11-27
+
+### 变更
+
+- 退役旧 UiPath 工程及 CLI 链路；引入轻量 PR CI、双端浏览器冒烟、版本化 SQLite 迁移、API 可观测性和静态/契约门禁（#150–153）。
+
+### 优化
+
+- 优化 Worker OTA、大数据量 API 性能、微信 DPI 适配与设备环境异常处理（#150–153）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.14)
+
+## [0.5.13] - 2026-11-27
+
+### 修复
+
+- 修复 Worker 执行引擎误报、AI 门店名称 JSON 解析、远程控制白屏及部分操作的角色与项目契约（#148–149）。
+
+### 优化
+
+- 批量化热点查询、补齐索引并优化缓存失效及响应压缩（#148–149）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.13)
+
+## [0.5.12] - 2026-11-27
+
+### 新增
+
+- 统一通知中心、门店名称导出在线预览、半自动 AI 门店名称识别（#140–147）。
+
+### 修复
+
+- 改进 Hub/Worker 心跳与连接稳定性、人工框选裁剪、名称提取和交错组件发布的更新可靠性（#140–147）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.12)
+
+## [0.5.11] - 2026-11-27
+
+### 修复
+
+- 存储治理增加历史恢复包清理范围，修复相关按钮不可用（#139）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.11)
+
+## [0.5.10] - 2026-11-27
+
+### 修复
+
+- 更新前 SQLite 快照容忍并发写入，优化隔离验证、旧快照清理及重启重连提示（#137–138）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.10)
+
+## [0.5.9] - 2026-11-27
+
+### 修复
+
+- 恢复按钮与筛选样式，并优化 Hub 状态查询（#136）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.9)
+
+## [0.5.8] - 2026-11-27
+
+### 修复
+
+- 修复静态分包资源未放行造成的双端白屏（#135）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.8)
+
+## [0.5.7] - 2026-11-27
+
+### 修复
+
+- 修复 Worker 读取新项目分配时的项目不存在错误，减少状态接口 N+1 查询（#133–134）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.7)
+
+## [0.5.6] - 2026-11-27
+
+### 修复
+
+- 修复 Worker OTA 系统代理及 Hub 分析期间前端加载超时；优化路由加载、任务查询与多包构建清单兼容（#131–132）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.5.6)
 
 ## [0.5.5] - 2026-11-27
 
@@ -98,6 +232,14 @@
 - 迁移以 `delivery-index.json` 权威记录建立门店映射，逐店核对文件清单与 SHA-256；已同步成品与新目录同盘 rename，不重新复制图片。无项目身份的旧索引条目仅在对应项目条目目录与内容摘要一致时收敛。
 - 备份策略收紧为强制规则：日常升级不创建业务数据备份，禁止全量复制数据卷、生产数据目录与交付目录，仅不可逆数据风险允许最小 SQLite 一致性恢复点。
 
+## [0.5.1] - 2026-11-26
+
+### 变更
+
+- 正式渠道软件更新改为静态签名清单发现：客户端读取 `releases/latest/download/update-manifest.json` 并用既有 Ed25519 公钥验签，不再调用 GitHub REST API，消除匿名配额耗尽导致的更新检查失败。
+- Windows 增量下载改用 Velopack `HttpSource`，固定到 `releases/download/v<已验签版本>/` 版本目录；保留相邻版本 Delta、跨版本 Full 兜底、包摘要校验与官方 `Update.exe` 安装重启链路，不引入自研 OTA。
+- 预览渠道仍使用 GitHub Release 列表以获得预发布版本；生产正式渠道与 Velopack 客户端均不再依赖 GitHub REST API。
+
 ## [0.5.0] - 2026-11-26
 
 ### 新增
@@ -119,13 +261,61 @@
 - 更新完成后确认运行版本已是目标版本，再自动刷新页面加载新版前端。
 - 按 Issue #32 最新范围取消 Hub 远程触发其他电脑安装与多设备分批安装编排；独立发布签名、Hub 镜像归档定时治理、历史技术方案清理暂缓。既有 Release 清单校验、SHA-256 与 Windows 签名状态检查保持不变。
 
-## [0.5.1] - 2026-11-26
+## [0.4.0] - 2026-11-26
 
 ### 变更
 
-- 正式渠道软件更新改为静态签名清单发现：客户端读取 `releases/latest/download/update-manifest.json` 并用既有 Ed25519 公钥验签，不再调用 GitHub REST API，消除匿名配额耗尽导致的更新检查失败。
-- Windows 增量下载改用 Velopack `HttpSource`，固定到 `releases/download/v<已验签版本>/` 版本目录；保留相邻版本 Delta、跨版本 Full 兜底、包摘要校验与官方 `Update.exe` 安装重启链路，不引入自研 OTA。
-- 预览渠道仍使用 GitHub Release 列表以获得预发布版本；生产正式渠道与 Velopack 客户端均不再依赖 GitHub REST API。
+- Windows OTA 迁移至 Velopack，Hub 更新执行器复用 Docker 原生能力；明确基础设施技术选型与复用优先原则（#100、#103）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.4.0)
+
+## [0.3.4] - 2026-11-25
+
+### 新增
+
+- 历史 Inno 阶段新增文件级增量更新交付及诊断信息，Hub 展示 OCI 分层交付阶段。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.3.4)
+
+## [0.3.3] - 2026-11-25
+
+### 变更
+
+- 建立旧 Windows 文件级增量更新可信基线，修复 Hub 结果附加信息与旧 Worker 的写入兼容。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.3.3)
+
+## [0.3.2] - 2026-11-25
+
+### 新增
+
+- GUI Agent 导航伴随提取门店名称，增加历史 Windows 文件级增量与 Hub OCI 分层交付（#85、#88）。
+
+### 修复
+
+- 修复 OTA 死锁、共享派单诊断误报和 Linux 集成验收问题（#84、#87、#91）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.3.2)
+
+## [0.3.1] - 2026-11-25
+
+### 优化
+
+- 版本目录体积改用缓存和后台统计，避免更新状态接口阻塞（#82）。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.3.1)
+
+## [0.3.0] - 2026-11-25
+
+### 新增
+
+- 引入一次授权更新、Hub 合格成品目录及质量审核合格清单。
+
+### 修复
+
+- 修复旧版 0.2.x 升级与回滚启动兼容问题。
+
+[正式发布记录](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/tag/v0.3.0)
 
 ## [0.2.2] - 2026-11-24
 

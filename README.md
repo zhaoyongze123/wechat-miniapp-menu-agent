@@ -10,7 +10,7 @@
 
 [下载 Windows 采集端](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/latest/download/Yipu.MenuCapture-win-x64-stable-Setup.exe) · [最新 Release](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/latest) · [功能概览](#功能概览) · [系统架构](#系统架构) · [技术栈](#技术栈) · [开发](#开发)
 
-> Windows 安装程序、Hub 镜像和更新清单统一在 [Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/latest) 提供。下载入口始终指向最新正式版，具体变更见 [CHANGELOG](CHANGELOG.md)。
+> Windows 安装程序、Hub 镜像和更新清单统一在 [Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases) 提供。首页下载链接指向最新正式 Release；若该版本仅发布 Hub，请在 Releases 中选择最近提供 Windows Setup 的正式版本。发布范围与变更见对应 Release 和 [CHANGELOG](CHANGELOG.md)，设备实际运行版本以工作台或 `/api/version` 为准。
 
 ## 产品预览
 

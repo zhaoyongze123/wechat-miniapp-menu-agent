@@ -21,11 +21,14 @@
 
 ## 发布与验收证据
 
+当前正式版本、发布说明及产物以 [GitHub Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases) 为准；源码变更记录见 [CHANGELOG.md](../CHANGELOG.md)。以下报告为历史交付证据，不代表当前生产版本或后续版本已验收。新版本优先引用正式 Release、关联 PR/CI 及必要现场证据，不为每个版本重复新建报告。
+
 | 版本/阶段 | 入口 |
 | --- | --- |
 | React 迁移阶段 | [迁移总结](releases/react-migration/final-migration-report.md)、[同步基线](releases/react-migration/sync-baseline-report.md) |
 | 0.2.0-rc.3 生产交付 | [生产交付报告](releases/react-migration/production-delivery-report.md) |
-| 浏览器/实机证据 | [verify](releases/react-migration/verify)、[screenshots](releases/react-migration/screenshots) |
+| v0.3.1 OTA | [历史 OTA 验收报告](releases/v0.3.1/ota-acceptance-report.md) |
+| 浏览器/实机证据 | [verify](releases/react-migration/verify)、[screenshots](releases/react-migration/screenshots)、[质量高风险补测](releases/react-migration/verify/quality-high-risk/report.md) |
 
 ## 历史归档
 
@@ -33,11 +36,12 @@
 
 - [2026-11 采集修复需求](archive/2026-11-capture-fixes/)
 - [2026-11 React 迁移过程材料](archive/2026-11-react-migration/)
-- [2026-11 仓库治理审计](governance/repository-audit-2026-11.md)（现行治理记录，保留在 governance）
+- [2026-11 GUI Agent 初始试验 PRD](archive/2026-11-agent-trial/微信小程序菜单导航%20Agent%20PRD.md)（历史需求）
+- [2026-11 仓库治理审计](archive/2026-11-repository-governance/repository-audit-2026-11.md)（历史审计记录）
 
 ## 维护规则
 
-1. 新文档放入对应主题目录，并在此索引登记；不在仓库根或业务包内散落规格。
+1. 最小必要文档：每份现行文档须有独立职责，避免重复源码、配置、生成契约或其他规范；能引用则不复制，能合并则不新建。确有必要的新文档放入对应主题目录并登记。
 2. 阶段结束或被替代的文档移入 `docs/archive/<年月>-<主题>/`，在归档索引说明替代关系。
 3. 文档中的路径与命令必须可直接复制执行，不写个人机器绝对路径。
 4. 产品、设计、更新等规范变更时同步更新本索引与相关入口。
