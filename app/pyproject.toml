@@ -9,7 +9,7 @@ dependencies = [
   "httpx>=0.28,<1",
   "pydantic>=2.10,<3",
   "openpyxl>=3.1,<4",
-  "pillow>=11,<13",
+  "pillow>=13,<14",
   "opencv-python-headless>=4.10,<5; sys_platform != 'win32'",
   "opencv-python>=4.10,<5; sys_platform == 'win32'",
   "rapidocr-onnxruntime==1.4.4; sys_platform == 'win32'",
@@ -23,13 +23,13 @@ dependencies = [
   # Windows 更新由 Velopack Python SDK 承担；其他平台不安装，避免影响 Hub/单机模式。
   "velopack==1.2.161; sys_platform == 'win32'",
   # 发布者签名只使用成熟密码学库，不自行实现算法。
-  "cryptography>=45,<47",
+  "cryptography>=50,<51",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8,<10",
-    "cryptography>=45,<47",
+    "cryptography>=50,<51",
     "pytest-xdist>=3.6,<4",
     "pytest-testmon>=2.1,<3",
 ]
@@ -37,7 +37,7 @@ dev = [
 build = [
   "pyinstaller>=6.11,<7",
   "velopack==1.2.161; sys_platform == 'win32'",
-  "cryptography>=45,<47",
+  "cryptography>=50,<51",
 ]
 
 [tool.pytest.ini_options]
