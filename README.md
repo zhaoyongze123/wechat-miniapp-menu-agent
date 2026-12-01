@@ -1,201 +1,137 @@
 <p align="center">
-  <img src="app/web-react/public/favicon.svg" width="88" height="88" alt="Menu Capture Workbench" />
+  <img src="app/web-react/public/favicon.svg" width="72" height="72" alt="Menu Capture Workbench" />
 </p>
 
 # 菜单智能采集工作台 · Menu Capture Workbench
 
-面向餐饮菜单批量采集的桌面自动化与多设备协作系统。将门店二维码素材、微信小程序菜单截图、任务调度和质量审核纳入同一工作流，支持集中管理、分布式执行与结果追溯。
+面向餐饮门店的微信小程序菜单采集与交付系统。共享工作台（Hub）集中管理项目、素材、设备、任务和审核；Windows 采集端（Worker）在已登录微信的桌面上执行采集。支持全自动与半自动流程，并保留从二维码素材到菜单截图的业务记录。
 
-**React · TypeScript · Python · GUI Agent · Windows · Docker**
+**React 19 · TypeScript · Python 3.12 · FastAPI · GUI Agent · Windows · Docker Compose**
 
-[快速开始](#快速开始) · [核心功能](#核心功能) · [系统架构](#系统架构) · [部署指南](deploy/README.md) · [生产交付报告](docs/releases/react-migration/production-delivery-report.md) · [版本发布](../../releases)
+[下载 Windows 采集端](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/latest/download/Yipu.MenuCapture-win-x64-stable-Setup.exe) · [最新 Release](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/latest) · [功能概览](#功能概览) · [系统架构](#系统架构) · [技术栈](#技术栈) · [开发](#开发)
 
-> 当前主分支为 React 产品主线。新增能力以实际代码为准。`0.2.2` 已作为生产补丁完成安装、升级、回滚与生产端数据一致性验收；发布资产复用同一次构建产物，不在标签推送时重建。详见 [CHANGELOG](CHANGELOG.md) 与 [Releases](../../releases)。
+> Windows 安装程序、Hub 镜像和更新清单统一在 [Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/latest) 提供。下载入口始终指向最新正式版，具体变更见 [CHANGELOG](CHANGELOG.md)。
 
 ## 产品预览
 
-系统由共享工作台（Hub）和 Windows 采集端（Worker）组成，均通过浏览器操作。
+<p align="center">
+  <img src="docs/images/readme/worker-workbench.png" alt="Windows 采集端工作台" width="100%" />
+</p>
 
-| 共享工作台（Hub） | 采集端（Worker） |
+<p align="center"><em>Worker 工作台：查看本机任务、采集进度和同步状态</em></p>
+
+<details>
+<summary>更多界面预览</summary>
+
+| 浏览器提醒与提示音 | 软件更新与存储管理 |
 | --- | --- |
-| 素材清洗、批次与素材发布 | 全自动 / 半自动菜单采集 |
-| 采集电脑管理与任务分配 | 本机采集队列、进度与同步状态 |
-| 质量审核与异常返工 | 人工标注与环境诊断 |
-| 多设备任务历史查询 | 本机任务历史与远程采集控制 |
+| <img src="docs/images/readme/browser-notifications.png" alt="浏览器提醒与提示音设置" width="100%" /> | <img src="docs/images/readme/software-updates.png" alt="软件更新与存储管理" width="100%" /> |
 
-[共享工作台界面](docs/archive/2026-11-react-migration/verify/final/final-hub-workbench.jpg) · [采集端同步界面](docs/archive/2026-11-react-migration/verify/final/final-worker-sync.jpg) · [人工标注界面](docs/archive/2026-11-react-migration/verify/final/final-worker-annotation.jpg)
+</details>
 
-以上为 React 迁移阶段的浏览器验收截图。生产版本 `0.2.0-rc.3` 切换后的实机界面见 [生产工作台截图](docs/archive/2026-11-react-migration/screenshots/release/prod-rc3-workbench.jpg)。
+## 功能概览
 
-## 核心功能
-
-| 模块 | 能力 |
+| 环节 | 能力 |
 | --- | --- |
-| 素材清洗 | 二维码识别、用途分析、人工选码、批次发布及素材返工。 |
-| 采集执行 | GUI Agent 自主导航至菜单，全自动或半自动采集，Windows 原生桌面驱动执行滚动截图。 |
-| 共享调度 | 设备配对、门店分配、回收与重新分配；已下载并校验的任务可离线处理。 |
-| 质量审核 | 逐店查看采集结果，处理待检查与不合格记录，按业务规则撤销、重采或打回素材清洗。 |
-| 任务中心 | 查看素材分析和采集任务、运行进度、逐店结果与历史；Hub 汇总已同步的采集端记录。 |
-| 远程辅助 | 操作者通过受保护的内网 HTTPS 页面控制半自动截图及不合格确认；兼容浏览器可打开文档画中画控制窗。 |
-| 设置与诊断 | 设备连接、同步状态、模型配置、用量统计与运行环境检查。 |
-
-本轮候选版的通知提醒、连续处理、图片交互与其他体验增强事项见 [#26 产品成熟度优化](../../issues/26)。功能是否正式可用以发布验收结果为准。
+| 项目与素材 | 按项目隔离批次和业务数据；导入二维码素材，执行本地识别与用途分析，人工确认或调整候选，再发布素材版本。支持跨批次返工；被打回的门店需重新确认并发布后才能继续分配。 |
+| 多设备调度 | 配对采集电脑，分配、回收和重新分配门店；已下载并校验的任务可在暂时断开 Hub 时继续处理，恢复连接后补传结果。 |
+| 菜单采集 | 全自动模式由 GUI Agent 导航微信小程序并判断菜单页面；半自动模式由操作人员进入菜单，Worker 完成滚动截图、归档和状态记录。 |
+| 任务中心 | 查看素材分析和采集任务、运行进度、逐店结果及历史记录；按任务类型、状态和设备筛选，定位异常门店并处置。 |
+| 远程辅助 | 通过受保护的内网 HTTPS 页面控制半自动截图；兼容浏览器支持置顶控制窗，配合远程桌面完成人工导航。 |
+| 质量复核 | 按门店检查截图与异常记录，处理待检查和不合格结果；支持重采、打回素材清洗，以及门店清单预览和 Excel 导出。 |
+| 成品交付 | 可配置 Hub 合格成品目录。目录是当前有效采集结果的派生视图，按项目隔离；门店整轮替换，不拼接历史截图。结果变为不合格或打回时，对应成品会移出目录。 |
+| 通知与告警 | 通知中心汇总待处理事项；可配置浏览器提醒和 SMTP 邮件告警，并查看发送记录。浏览器提醒偏好保存在当前浏览器。 |
+| 模型与诊断 | 配置模型服务并测试连接，查看调用次数、Token 用量和已记录费用；检查微信、桌面执行与共享连接状态。 |
+| 更新与维护 | 一次授权后执行下载、校验、等待空闲、安装、重启和健康检查；支持立即更新、空闲后更新，以及受支持环境中的历史版本、缓存和日志清理。 |
 
 ## 系统架构
 
 ```mermaid
 flowchart TB
-    User["操作人员 / 浏览器"]
-    Hub["Hub 共享工作台<br/>React + Python API"]
-    WorkerA["Worker A<br/>Windows 采集服务"]
-    WorkerB["Worker B … N<br/>Windows 采集服务"]
-    HubData[("Hub 持久化数据")]
-    LocalA[("本机任务、素材缓存与待上传结果")]
-    Desktop["微信小程序<br/>GUI Agent + 原生桌面驱动"]
+    Browser["操作人员 / 浏览器"]
+    Hub["Hub 共享工作台<br/>React + FastAPI"]
+    Worker["Windows Worker A"]
+    Workers["Windows Worker B … N"]
+    HubDB[("Hub SQLite / 素材与已同步结果")]
+    Local[("本机任务 / 素材缓存 / 待上传结果")]
+    Agent["GUI Agent Node SDK<br/>模型决策与菜单导航"]
+    Win32["原生 Win32 驱动<br/>窗口、输入与滚动截图"]
+    WeChat["Windows 微信小程序"]
 
-    User <-->|管理与审核| Hub
-    User <-->|本机控制 / 受保护的远程控制| WorkerA
-    Hub <-->|任务分配与结果同步| WorkerA
-    Hub <-->|任务分配与结果同步| WorkerB
-    Hub --- HubData
-    WorkerA --- LocalA
-    WorkerA <-->|导航与截图| Desktop
+    Browser <-->|管理与审核| Hub
+    Browser <-->|本机操作 / 半自动控制| Worker
+    Hub <-->|任务分配与结果同步| Worker
+    Hub <-->|任务分配与结果同步| Workers
+    Hub --- HubDB
+    Worker --- Local
+    Worker <-->|画面与动作协议| Agent
+    Worker --> Win32 --> WeChat
 ```
 
-- **Hub**：集中管理素材、任务分配、设备、审核及已同步的历史数据，可通过 Docker Compose 部署。
-- **Worker**：在已登录微信的 Windows 交互桌面执行任务，保留本机缓存及待上传结果；连接恢复后同步。
-- **浏览器**：统一 React 界面。远程桌面负责人工操作微信，远程控制页面只负责发起当前半自动任务的操作。
-- **GUI Agent**：负责菜单导航与业务终态判断；实际桌面执行、截图归档和任务状态管理由采集服务负责。
-
-Hub 与 Worker 可以部署于同一台机器，也可以分布在多台机器。实际并发能力取决于设备、网络与桌面环境。
-
-## 业务流程
-
-```mermaid
-flowchart TD
-    A["上传门店二维码素材"] --> B["分析与人工确认"]
-    B --> C["发布素材"]
-    C --> D["Hub 分配门店"]
-    D --> E{"采集模式"}
-    E -->|全自动| F["GUI Agent 导航"]
-    E -->|半自动| G["人工进入菜单"]
-    F --> H["滚动截图与结果归档"]
-    G --> H
-    H --> I["上传与同步"]
-    I --> J["质量审核"]
-    J --> K["结果交付"]
-    J -->|需要重新采集| D
-    J -->|需要重新选码| B
-```
-
-无法确认菜单或采集结果时保留待检查状态，不将不确定结果当作成功。素材版本、采集轮次、分配与审核结果各自保留业务身份，具体规则见 [#20 门店级素材版本与采集状态](../../issues/20)。
-
-## 快速开始
-
-### 1. 部署共享工作台（Hub）
-
-准备 Docker 和 Docker Compose。正式部署获得授权后，使用已验收的发布镜像，按部署指南设置管理员口令、内网访问和持久化数据卷。日常开发可以直接启动 Python 服务或复用现有镜像。 [部署指南](deploy/README.md)
-
-### 2. 安装 Windows 采集端（Worker）
-
-1. 在 [Releases](../../releases) 下载已批准版本的 Windows x64 安装包 `MenuCapture-Setup-<版本>-win-x64.exe`。
-2. 安装后从开始菜单打开「菜单采集工作台」；登录微信，在环境诊断中检查桌面、截图与 OCR。
-3. 在 Hub 的「采集电脑」生成配对码，在 Worker 输入共享工作台地址、设备名称及配对码。
-4. 需要全自动采集时，在执行端设置受支持的 GUI 模型及密钥。
-
-### 3. 完成首次采集
-
-在 Hub 创建素材批次，分析并确认二维码，发布后选择门店并分配至目标 Worker。确认任务已经下载，再启动全自动或半自动采集。先验证一家门店的截图、同步与审核结果，再扩大采集范围。
-
-### 4. 使用远程半自动控制（可选）
-
-在个人电脑上通过远程桌面操作 Windows 微信，并通过浏览器访问配置了可信 HTTPS 与操作员认证的 Worker `/remote-control` 页面。
-
-进入菜单后点击「开始截图」；不能采集的门店按实际情况确认不合格。兼容的 Chromium 浏览器可由用户主动打开文档画中画窗口，实现跨应用置顶。该窗口关闭不等于停止采集。
-
-远程控制默认不应公开暴露 Worker；配置方式、认证要求及浏览器限制见 [Windows 半自动远程控制](deploy/README.md#windows-半自动远程控制)。
+- **Hub** 管理项目、素材发布、设备分配、审核及已同步结果；项目归属由服务端校验，设备连接和桌面执行互斥仍是实例级资源。
+- **Worker** 保存本机任务、素材缓存和待上传结果。与 Hub 断开时可继续处理已下载内容；全自动导航仍依赖已登录的微信桌面及可访问的模型服务。
+- **GUI Agent 与桌面驱动** 分工：Agent 理解画面并决定导航动作，采集服务调用 Win32 驱动执行，负责滚动截图、归档和状态记录。
+- **合格成品目录** 根据当前有效任务和门店状态生成，属于可配置的交付视图；重新采集后整轮替换，业务状态始终由服务端记录维护。
 
 ## 技术栈
 
-| 层级 | 技术 |
+| 层 | 技术与职责 |
 | --- | --- |
-| Web 前端 | React 19、TypeScript、Vite、Tailwind CSS 4、OpenAI Apps SDK UI、TanStack Query |
-| 后端与任务管理 | Python 3.12、FastAPI、SQLite |
-| 智能导航 | GUI Agent SDK、兼容视觉模型接口 |
-| Windows 桌面执行 | Win32 窗口操作、截图与输入，结合本地 OCR 和二维码检测 |
-| 发布与部署 | Windows 安装包、Docker Compose、GitHub Actions |
+| Web 控制台 | React 19、TypeScript、Vite、Tailwind CSS 4、OpenAI Apps SDK UI、TanStack Query |
+| Hub 与 Worker 服务 | Python 3.12、FastAPI、SQLite；Hub 通过 Docker Compose 部署 |
+| 智能导航 | GUI Agent Node SDK：识别微信小程序界面、执行菜单导航及判断页面状态；依赖配置的云模型服务 |
+| Windows 桌面 | 原生 Win32 窗口操作、输入与截图；桌面执行由 Worker 控制 |
+| 图像与二维码 | Windows 使用 OpenCV、RapidOCR、ZXing-C++；Node 工具基于 `@weapp-vite/qr` 检测小程序圆形码，候选结果由素材业务流程确认 |
+| 更新与交付 | Velopack Windows 安装与增量更新、Docker Compose、GitHub Container Registry（GHCR）、GitHub Actions |
 
-React 前端统一构建为静态资源，由后端服务提供；业务界面不依赖外部 CDN。GUI Agent 的 Node.js 运行时依赖与前端构建依赖应区分。
+## 安装与首次使用
 
-## 项目结构
+1. 准备 Docker 和 Docker Compose，按 [`deploy/hub/.env.example`](deploy/hub/.env.example) 配置管理员口令、镜像和持久化目录，并使用 [`compose.yaml`](deploy/hub/compose.yaml) 部署 Hub。默认访问端口为 `8766`。
+2. 从[最新正式 Release](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases/latest)下载 `Yipu.MenuCapture-win-x64-stable-Setup.exe`，在 Windows 10/11 x64 上安装 Worker。启动后通过 `http://127.0.0.1:8765` 操作；登录微信并完成环境检查。
+3. 在 Hub 的「采集电脑」中生成配对码，在 Worker 填写 Hub 地址、设备名称和配对码。使用全自动模式前，配置并测试 GUI Agent 模型服务。
+4. 在 Hub 创建或选择项目，导入二维码素材并分析、确认和发布；选择门店并分配到在线 Worker。
+5. 确认 Worker 显示「可离线采集」，先选一家门店验证采集、同步和截图复核，再开展批量任务。成品目录同步完成后，即可从宿主机目录复制交付。
 
-```text
-.
-├── app/                   # 主工程：Python 后端、React 源码与产物、Agent 适配、测试
-├── compat/uipath/         # 历史 UiPath 工程（仅兼容入口，不进入安装包）
-├── deploy/
-│   ├── hub/               # Hub 容器、Compose 与环境变量模板
-│   ├── hub-update/        # Hub 宿主机镜像更新执行器
-│   ├── migration/         # 旧数据迁移脚本
-│   └── windows/           # Windows 安装包构建、升级、回滚与验收脚本
-├── docs/                  # 架构、设计体系、产品规格、更新规范、治理与归档
-├── AGENTS.md              # 仓库协作规范
-└── README.md
-```
+半自动远程控制的 HTTPS、认证及浏览器要求见[远程控制配置](deploy/README.md#windows-半自动远程控制)。
 
-Python 包名与目录保持平台中立：Windows 采集端是正式平台，历史 macOS 与 UiPath 实现仅作为兼容路径保留。
+## 更新与数据管理
 
-## 开发与验证
+- **Windows Worker**：Velopack 管理安装、full/delta `.nupkg` 包与 `releases.win-x64-stable.json` 渠道索引。应用内更新需可用的 Velopack 安装布局、固定发布者信任公钥及部署启用；界面按实际环境展示可用能力。
+- **一次授权更新**：选择「立即更新」或「空闲后更新」，由服务端执行包校验、业务空闲检查、安装、重启与健康验证。失败按事务状态进入恢复或回滚流程，具体结果在更新页显示。
+- **Hub**：复用 Docker Compose 与 GHCR 镜像分层交付，由独立宿主机更新执行器协调切换、健康检查和恢复；业务容器不挂载 Docker Socket。
+- **数据与清理**：程序版本与业务数据分离；按预览范围清理符合保留策略的历史版本、下载缓存及旧日志。普通升级不复制整份业务数据，涉及不可逆迁移时按风险保护必要的数据库恢复点。
 
-开发需要 Python 3.12、[uv](https://docs.astral.sh/uv/) 和与项目锁文件兼容的 Node.js / npm 环境。
+## 开发
 
-在主工程目录初始化后端及 Agent 依赖：
+需要 Python 3.12、[uv](https://docs.astral.sh/uv/) 和 Node.js 22 / npm。
 
 ```bash
 cd app
 uv sync --frozen --python 3.12
 npm ci --prefix ui_tars
-```
-
-在同一主工程目录准备前端依赖：
-
-```bash
+npm ci --prefix qr_detector
 cd web-react
 npm ci
+npm run dev
 ```
 
-前端开发可使用 `npm run dev`。按改动运行相关 pytest、Vitest、类型检查或 Lint。提交受影响的前端资源前生成并核对 `web/react/`。
+Python 服务端及 GUI Agent 适配位于 `app/menu_capture/` 和 `app/ui_tars/`；React 源码位于 `app/web-react/`，构建产物位于 `app/web/react/`。二维码检测 Worker 位于 `app/qr_detector/`。前端构建为静态资源，由 Python 服务提供；业务界面运行时无需外部 CDN。
 
-涉及导航、数据、同步或升级回滚时保留必要的隔离与实机验证。日常开发和合并禁止触发 Actions 或完整打包，全部开发完成后集中执行最多一次完整 CI。 [工程规范](docs/governance/engineering-standards.md#测试与验证)
+后端开发可在 `app/` 执行 `uv run python -m menu_capture.api.server`。Windows 桌面执行和安装更新需在独立 Windows 测试环境验收。
 
-## 版本、升级与回滚
-
-- **Windows**：安装包按版本目录并存，使用安装目录中的 `rollback.ps1` 回退到已保留的版本。升级前确认采集及标注空闲，并备份运行数据。
-- **Hub**：通过明确的镜像版本标签升级或回退，保留持久化数据卷；首次迁移须先用副本验证数据兼容性。
-- **版本核对**：新版本提供 `/api/version`，用于核对运行版本与前端构建入口；迁移前版本需使用相应的兼容验证方式。
-
-完整操作、旧数据迁移及验收步骤见 [部署与回滚指南](deploy/README.md)。`0.2.2` 已完成 `0.2.0-rc.3 → 0.2.2 → 0.2.0-rc.3` 安装、升级、回滚 smoke，并在生产 Windows Worker 与 Hub 使用同一份产物完成升级；数据计数与完整性校验一致。历史 `0.2.0-rc.3` 交付详情见 [生产交付报告](docs/releases/react-migration/production-delivery-report.md)。
+日常代码 PR 会由 GitHub Actions 自动运行按变更影响分流的轻量源码检查。纯文档变更不构建 Windows 安装包或 Hub 发布镜像；正式 Release 使用独立发布流程。
 
 ## 文档与维护
 
-| 文档 | 用途 |
-| --- | --- |
-| [部署指南](deploy/README.md) | 安装、设备配对、内网访问、升级、回滚与数据迁移。 |
-| [项目导航](docs/architecture/project-map.md) | 既有模块职责及数据流参考；历史技术描述以当前代码为准。 |
-| [开发与优化规范](docs/architecture/gui-agent-development.md) | Agent 决策权、业务边界与回归口径。 |
-| [问题与回归台账](docs/governance/menu-capture-regression.md) | 采集问题及复测记录。 |
-| [React 迁移报告](docs/releases/react-migration/final-migration-report.md) | 迁移阶段的技术架构、测试和已知限制。 |
-| [生产交付报告](docs/releases/react-migration/production-delivery-report.md) | 生产验收结论、测试证据、上线与回滚方案。 |
-| [工程规范](docs/governance/engineering-standards.md) | 分层职责、测试矩阵、静态检查与 CI 门禁。 |
-| [变更记录](CHANGELOG.md) | 各版本范围与升级回滚要点。 |
-| [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) | 开发流程、提交规范与凭据处理要求。 |
-| [仓库协作规范](AGENTS.md) | 开发协作及交接要求。 |
-| [历史文档归档](docs/archive/README.md) | 已归档阶段需求与实施记录。 |
-| [Issues](../../issues) · [Releases](../../releases) | 需求、缺陷、发布记录与安装产物。 |
+- [文档索引](docs/README.md)
+- [合格成品目录说明](docs/delivery/README.md)
+- [工程规范与验证策略](docs/governance/engineering-standards.md)
+- [GUI Agent 开发说明](docs/architecture/gui-agent-development.md)
+- [变更记录](CHANGELOG.md)
+- [Issues](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/issues) · [Releases](https://github.com/zhaoyongze123/wechat-miniapp-menu-agent/releases)
 
-## 安全与运行边界
+## 安全与运行要求
 
-- 仅采集有权访问且符合相关平台规则的菜单；遇到访问限制或无法判断的页面，按实际业务结果处理。
-- 不将模型密钥、认证令牌、客户素材、真实门店数据、运行数据库或未脱敏的诊断记录提交到公开仓库。
-- 生产数据未经授权不得清空、覆盖或修改；升级及迁移先备份，避免干扰正在运行的任务。
-- Windows 执行端需要可用的交互桌面与微信登录状态；全自动导航还依赖模型服务。远程控制不代表可以脱离这些运行条件。
+- 仅处理有权访问的菜单素材和门店数据；不要提交模型密钥、访问令牌、客户素材、运行数据库或未脱敏诊断记录。
+- Worker 全自动采集需要 Windows 交互桌面、已登录微信、可用网络及已配置的云模型服务。网络离线能力仅覆盖已下载任务的本地处理和结果暂存。
+- 设备分配与同步依赖 Hub/Worker 连接。同步完成前，Hub 不会把本机待上传结果视为已同步结果。
