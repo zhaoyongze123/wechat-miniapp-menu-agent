@@ -15,17 +15,36 @@
 ## 产品预览
 
 <p align="center">
-  <img src="docs/images/readme/worker-workbench.png" alt="Windows 采集端工作台" width="100%" />
+  <a href="docs/images/readme/hub-workbench.png"><img src="docs/images/readme/hub-workbench.png" alt="共享工作台采集任务总览" width="100%" /></a>
 </p>
+<p align="center"><strong>共享工作台：采集任务总览</strong></p>
 
-<p align="center"><em>Worker 工作台：查看本机任务、采集进度和同步状态</em></p>
+截图来自使用手册，保留原图内容并统一为白底；界面数据为拍摄时状态。
+
+<details open>
+<summary>项目、素材与设备</summary>
+
+| <a href="docs/images/readme/project-management.png"><img src="docs/images/readme/project-management.png" alt="项目管理" width="100%" /></a><br/><strong>项目管理</strong> | <a href="docs/images/readme/materials-analysis.png"><img src="docs/images/readme/materials-analysis.png" alt="素材分析与门店清单" width="100%" /></a><br/><strong>素材分析与门店清单</strong> |
+| --- | --- |
+| <a href="docs/images/readme/material-publish.png"><img src="docs/images/readme/material-publish.png" alt="素材版本发布" width="100%" /></a><br/><strong>素材版本发布</strong> | <a href="docs/images/readme/device-pairing.png"><img src="docs/images/readme/device-pairing.png" alt="采集电脑配对" width="100%" /></a><br/><strong>采集电脑配对</strong> |
+
+</details>
 
 <details>
-<summary>更多界面预览</summary>
+<summary>采集执行与任务追踪</summary>
 
-| 浏览器提醒与提示音 | 软件更新与存储管理 |
+| <a href="docs/images/readme/worker-workbench.png"><img src="docs/images/readme/worker-workbench.png" alt="采集端工作台" width="100%" /></a><br/><strong>采集端工作台</strong> | <a href="docs/images/readme/capture-start.png"><img src="docs/images/readme/capture-start.png" alt="开跑采集与模式选择，半自动模式已选中" width="100%" /></a><br/><strong>开跑采集与模式选择（半自动）</strong> |
 | --- | --- |
-| <img src="docs/images/readme/browser-notifications.png" alt="浏览器提醒与提示音设置" width="100%" /> | <img src="docs/images/readme/software-updates.png" alt="软件更新与存储管理" width="100%" /> |
+| <a href="docs/images/readme/semi-auto-capture.png"><img src="docs/images/readme/semi-auto-capture.png" alt="半自动采集操作面板" width="100%" /></a><br/><strong>半自动采集操作面板</strong> | <a href="docs/images/readme/task-center.png"><img src="docs/images/readme/task-center.png" alt="任务中心与采集历史" width="100%" /></a><br/><strong>任务中心与采集历史</strong> |
+
+</details>
+
+<details>
+<summary>审核、交付与维护</summary>
+
+| <a href="docs/images/readme/quality-review.png"><img src="docs/images/readme/quality-review.png" alt="合格清单与截图张数排序" width="100%" /></a><br/><strong>合格清单与截图张数排序</strong> | <a href="docs/images/readme/delivery-directory.png"><img src="docs/images/readme/delivery-directory.png" alt="合格成品目录与同步状态" width="100%" /></a><br/><strong>合格成品目录与同步状态</strong> |
+| --- | --- |
+| <a href="docs/images/readme/browser-notifications.png"><img src="docs/images/readme/browser-notifications.png" alt="浏览器通知与提醒" width="100%" /></a><br/><strong>浏览器通知与提醒</strong> | <a href="docs/images/readme/software-updates.png"><img src="docs/images/readme/software-updates.png" alt="软件更新与存储管理" width="100%" /></a><br/><strong>软件更新与存储管理</strong> |
 
 </details>
 
